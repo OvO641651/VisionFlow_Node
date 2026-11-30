@@ -2,7 +2,7 @@ from PySide2.QtWidgets import (QWidget, QListWidgetItem, QListWidget,
                                QApplication, QMainWindow, QVBoxLayout,
                                QListView, QAbstractItemView,
                                QLabel, QCheckBox, QToolButton, QHBoxLayout,
-                               QComboBox)
+                               QComboBox, QSlider)
 from PySide2.QtCore import Signal, Qt, QSize, QEvent
 from PySide2.QtGui import QPixmap, QImage, QPainter, QColor
 import cv2
@@ -10,6 +10,10 @@ import os
 import sys
 
 from core.ImageIO import read_image      # 图片读取统一入口（支持中文路径，2026.10.12）
+# ★ `5.3.4`：自动切换从 QCheckBox 换成 QSlider（真正的圆滑块开关），
+#   这两个助手负责"取/设/接线"两种控件的差异 ⇒ 本文件其它地方的调用写法不用变。
+from widgets.gallery_icons import (connect_switch, install_switch_compat,
+                                    switch_checked)
 
 # 缩略图预览 QListWidget 控件
 
@@ -190,7 +194,11 @@ class ImageGalleryWidget(QWidget):
         host = self.gallery_list.window() or self.gallery_list
 
         self.count_label = self._find(host, "gallery_count_label", QLabel)
-        self.auto_switch_box = self._find(host, "gallery_auto_switch", QCheckBox)
+        self.auto_switch_box = (self._find(host, "gallery_auto_switch", QSlider)
+                                or self._find(host, "gallery_auto_switch", QCheckBox))
+        # ★ `5.3.4`：QSlider 补上 `isChecked/setChecked/checkState/toggle`
+        #   ⇒ 老代码与 8 套老用例里那 26 处 `setChecked(...)` 一行都不用改
+        install_switch_compat(self.auto_switch_box)
         self.run_mode_box = self._find(host, "gallery_run_mode", QComboBox)
         self.stop_button = self._find(host, "gallery_stop_button", QToolButton)
         self.add_button = self._find(host, "gallery_add_button", QToolButton)
@@ -258,7 +266,9 @@ class ImageGalleryWidget(QWidget):
                                            self.toolbar)
 
         # 接线（图库只发信号，干活交给主窗口）
-        self.auto_switch_box.toggled.connect(self.auto_switch_changed.emit)
+        # ★ `5.3.4`：自动切换可能是 QSlider（0/1），也可能是旧兜底的 QCheckBox
+        #   ⇒ 统一走 `connect_switch`，它保证把**布尔值**发出去（信号语义不变）
+        connect_switch(self.auto_switch_box, self.auto_switch_changed.emit)
         # ★ 方案 B（用户 2026.10.6 拍板）——两个开关职责正交：
         #   `运行全部`（勾选）= 唯一的"执行范围"开关：勾 = "连续执行"跑整个列表；
         #                       取消勾选 = 只跑当前这一张；**它自己不执行**；
@@ -367,7 +377,7 @@ class ImageGalleryWidget(QWidget):
 
     def auto_switch(self):
         """"自动切换"是否打开（打开 = 连续执行的范围变成整个图像列表）"""
-        return bool(self.auto_switch_box.isChecked())
+        return switch_checked(self.auto_switch_box)
 
     def scope_all(self):
         """"运行全部"是否被勾选（= 连续执行的范围是整个图像列表；它自己不执行）"""

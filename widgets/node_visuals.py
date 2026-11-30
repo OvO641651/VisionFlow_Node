@@ -46,12 +46,22 @@ SVG_BUTTON = {
     "redo": "button_icons/redo.svg",
 }
 SVG_NODE_DIR = "node_icons"
+# 图库工具栏（批次6 目标5-M3）：key → toolbar_icons 下的文件名
+SVG_TOOLBAR = {
+    "toolbar_stop": "toolbar_icons/stop.svg",
+    "toolbar_add_image": "toolbar_icons/add_image.svg",
+    "toolbar_add_folder": "toolbar_icons/add_folder.svg",
+    "toolbar_delete": "toolbar_icons/delete.svg",
+    "toolbar_dropdown": "toolbar_icons/dropdown.svg",
+    "toolbar_auto_switch": "toolbar_icons/auto_switch.svg",
+}
+
 
 
 def svg_path_for(key):
     """key → icons/ 下 SVG 的绝对路径；文件不存在 ⇒ None（**不抛异常**）。"""
     try:
-        rel = SVG_BUTTON.get(str(key))
+        rel = SVG_BUTTON.get(str(key)) or SVG_TOOLBAR.get(str(key))
         if not rel:
             rel = os.path.join(SVG_NODE_DIR, str(key) + ".svg")
         path = os.path.join(_SVG_ROOT, rel.replace("/", os.sep))
@@ -144,7 +154,7 @@ def make_icon(key, color=None, size=16):
     except Exception:
         size = 16
     key = str(key)
-    is_button_key = key in SVG_BUTTON          # ★ 顶部按钮键（不属于节点图案）
+    is_button_key = (key in SVG_BUTTON) or (key in SVG_TOOLBAR)          # ★ 顶部按钮键（不属于节点图案）
     if not is_button_key and key not in _KNOWN_ICON_KEYS:   # 传进来的是“算子名/分组名”⇒ 先查映射表
         try:
             from core import icon_keys

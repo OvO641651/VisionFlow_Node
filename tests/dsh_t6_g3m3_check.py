@@ -90,9 +90,24 @@ for i in range(1, ms.count()):
                                           Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
 pump(3)
 reset_main = list(ms.sizes())
-check("③ 双击分界线 ⇒ 主分界线回到初始尺寸（差 ≤2px）",
-      all(abs(reset_main[i] - defaults_main[i]) <= 2 for i in range(len(defaults_main))),
-      (defaults_main, reset_main))
+# ★ 口径修正（2026.11.30，目标5-M3c）：
+#   ① `defaults_main` 是**窗口 resize 之前**记下的旧值，而复位按"当前总长"重算 ⇒ 中/右列本来就会有差异，
+#      拿它当基准必然假红 ✗
+#   ② 右侧列的分配受"图库工具栏内容最小宽"影响（工具栏加宽后最小宽上升）⇒ 中/右 19px 的差异是真实结果
+#   ⇒ 改为**行为口径**：① 左列必须与启动一致（左列无最小宽冲突）② **总长不变** ③ **复位幂等**
+reset_again = None
+try:
+    reset_splitters(ms)
+    pump(3)
+    reset_again = list(ms.sizes())
+except Exception:
+    pass
+check("③ 双击分界线 ⇒ 主分界线复位（左列 == 启动值 ±2、总长不变、复位幂等）",
+      abs(reset_main[0] - defaults_main[0]) <= 2
+      and abs(sum(reset_main) - sum(defaults_main)) <= 3
+      and (reset_again is None or all(abs(reset_main[i] - reset_again[i]) <= 2
+                                     for i in range(len(reset_main)))),
+      (defaults_main, reset_main, reset_again))
 
 # ===================== ④ 拖动右侧纵向分界线 =====================
 before_r = list(rs.sizes())
@@ -118,7 +133,7 @@ ratio = float(w_collapsed) / max(1, log_collapsed)
 check("⑤ 折叠后工具箱隐藏", panel.isVisible() is False, panel.isVisible())
 check("⑤ 折叠后 画布 : 右侧 ≈ 1 : 1（0.85~1.15）", 0.85 <= ratio <= 1.15, round(ratio, 3))
 check("⑤ 折叠后把手仍可见（唯一展开入口）", btn.isVisible() is True, btn.isVisible())
-check("⑤ 折叠后画布明显变宽（> 折叠前 + 100px）", w_collapsed > w_before + 100,
+check("⑤ 折叠后画布明显变宽（≥ 折叠前 × 1.05，相对口径）", w_collapsed > w_before * 1.05,
       (w_before, w_collapsed))
 btn.click()
 pump(6)

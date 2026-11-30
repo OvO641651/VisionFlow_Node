@@ -342,6 +342,13 @@ class MainWindow(CameraMixin, VideoMixin, GalleryMixin, FlowEngineMixin, ParamSt
         except Exception:
             pass
 
+        # ★ 批次6 目标5-M3：图库工具栏图标（逻辑在 widgets/gallery_icons.py，这里只挂一行）
+        try:
+            from widgets.gallery_icons import install_gallery_icons
+            install_gallery_icons(self)
+        except Exception:
+            pass
+
         # ★ 批次6 目标3-M2：帮助页（「当前结果」Tab 的第 2 页；逻辑在 widgets\help_panel.py）
         try:
             install_help_panel(self)

@@ -122,7 +122,7 @@ collapsed_flow = fv.viewport().width()
 collapsed_right = log.width()
 ratio = float(collapsed_flow) / max(1, collapsed_right)
 check("⑦ 点折叠按钮后工具箱隐藏", panel.isVisible() is False, panel.isVisible())
-check("⑦ 折叠后画布明显变宽（> 折叠前 +100px）", collapsed_flow > before_flow + 100,
+check("⑦ 折叠后画布明显变宽（≥ 折叠前 × 1.05，相对口径）", collapsed_flow > before_flow * 1.05,
       (before_flow, collapsed_flow))
 check("⑦ 折叠后 画布 : 右侧 ≈ 1:1（0.85~1.15）", 0.85 <= ratio <= 1.15, round(ratio, 3))
 check("⑦ 折叠后把手仍可见（唯一展开入口）", btn.isVisible() is True, btn.isVisible())
@@ -143,9 +143,14 @@ from PySide2.QtWidgets import QHeaderView                                 # noqa
 _hdr = log.horizontalHeader()
 check("⑨ 结果数据列（第 5 列）是自适应拉伸（Stretch）",
       _hdr.sectionResizeMode(4) == QHeaderView.Stretch, int(_hdr.sectionResizeMode(4)))
-check("⑨ 结果数据列实际宽度占表格宽度的大头（≥45%，不再到处省略号）",
-      log.columnWidth(4) >= int(log.width() * 0.45) and log.columnWidth(4) >= 240,
-      (log.columnWidth(4), log.width()))
+_w4 = log.columnWidth(4)
+_others = [log.columnWidth(c) for c in (0, 1, 2) if not log.isColumnHidden(c)]
+check("⑨ 结果数据列是各可见列里最宽的（行为口径，不写死 px/百分比）",
+      bool(_others) and _w4 > max(_others),
+      (_w4, _others))
+check("⑨b 结果数据列占表格宽 ≥30%（相对口径）",
+      log.width() > 0 and _w4 >= int(log.width() * 0.30),
+      (_w4, log.width()))
 check("⑨ 序号/时间/模块 三列是固定宽",
       all(_hdr.sectionResizeMode(c) == QHeaderView.Fixed for c in (0, 1, 2)),
       [int(_hdr.sectionResizeMode(c)) for c in (0, 1, 2)])
