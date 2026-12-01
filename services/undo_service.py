@@ -108,8 +108,14 @@ class _UndoContext(object):
         return edge
 
     # ---------------------------------------------------------------- 节点
-    def create_node(self, uid, name, pos, params=None):
-        """在当前页建一个节点，并把它绑到这个 uid 上（比界面入口少一步"记命令"，避免递归记录）"""
+    def create_node(self, uid, name, pos, params=None,
+                    input_source=None, node_state=None):
+        """在当前页建一个节点，并把它绑到这个 uid 上（比界面入口少一步"记命令"，避免递归记录）
+
+        ★ 批次6 目标6-P2：`input_source`（图像源绑定，**是节点属性、不在 params 里**）与
+        `node_state`（idle / normal / error）一起还原 —— 撤销/重做要回到"撤销前的样子"。
+        `input_source` 若是**另一个节点**，采集时用 `("uid", 节点 uid)` 存，这里解析回活对象。
+        """
         host = self.host
         node = host._add_node_to_page(host.flow_page_mgr.current_page, name, pos)
         # `_add_node_to_page` 里会调 `_undo_remember_node` ⇒ 可能已经发过一个 uid，这里要换成本命令的
@@ -120,12 +126,56 @@ class _UndoContext(object):
         self._live[uid] = node
         if params:
             node.params.update(params)
+        # ★ 批次6 目标6-P1-d：重建出来的是**活源节点**（撤销删除 / 重做）时，
+        #   保持"未运行"（不自动播），并补一行日志告诉用户"需点执行才播放"。
+        try:
+            from services import live_source_service as _lss
+            _lss.on_node_restored(host, node)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+        # ★ 批次6 目标6-P2：还原「图像源绑定」与「节点状态」
+        #   放在 on_node_restored 之后 —— 保证状态不会被活源收尾逻辑覆盖回 idle
+        try:
+            self._restore_binding(node, input_source)
+            if node_state and hasattr(node, "set_state"):
+                node.set_state(node_state)
+        except Exception:
+            import traceback
+            traceback.print_exc()
         return node
 
+    def _restore_binding(self, node, binding):
+        """把采集到的 input_source 还原到重建的节点上（支持"绑到另一个节点"的写法）
+
+        `("uid", 节点 uid)` ⇒ 解析成当前活着的那个节点；找不到就置 None（不绑到僵尸对象）。
+        """
+        if binding is None:
+            return
+        if isinstance(binding, tuple) and len(binding) == 2 and binding[0] == "uid":
+            node.input_source = self._live.get(binding[1])
+        else:
+            node.input_source = binding
+
     def capture_node(self, node):
-        """(名字, 坐标, 参数深拷贝) —— 删之前必须先采集"""
+        """(名字, 坐标, 参数深拷贝, 图像源绑定, 节点状态) —— 删之前必须先采集
+
+        ★ 批次6 目标6-P2：原来只存前三项 ⇒ 撤销/重做后 **`input_source` 丢失**、
+        **节点状态被重置成 idle**（表现为"重做后参数回来了但图标变灰、图像源绑定没了"）。
+        · `input_source` 可能是字符串（"global" 等）**或另一个节点对象** ⇒ 后者存 `("uid", uid)`
+        · `node_state` 取 `node.state()`（NodeItem 有这个方法；没有就按 idle）
+        """
+        binding = getattr(node, "input_source", None)
+        uid = getattr(binding, "_undo_uid", None) if binding is not None else None
+        if uid is not None:
+            binding = ("uid", uid)
+        state = None
+        try:
+            state = node.state()
+        except Exception:
+            state = getattr(node, "_state", "idle")
         return (getattr(node, "name", ""), node.pos(),
-                snapshot_params(getattr(node, "params", {})))
+                snapshot_params(getattr(node, "params", {})), binding, state)
 
     def drop_node(self, node):
         uid = getattr(node, "_undo_uid", None)

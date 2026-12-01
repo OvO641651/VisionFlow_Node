@@ -110,7 +110,7 @@ class GalleryMixin(MainHost):
             if video is not None and (video.params.get("video_path") or ""):
                 video.params["video_path"] = ""
             # 文案同时保留老用例认的"已清除画布内容"这个说法（`dsh_m3_delete_check` 会读日志）
-            self._append_log_hint("已清除画布内容（视频帧已删除 / 相机已关闭；图像列表里的图片未动）")
+            self._append_log_hint("已清除画布内容")
             return
         if item is None:
             # 列表里**没有可删的条目**（典型场景：画布上放的是"视频源"的帧，帧不进图库）⇒
@@ -124,7 +124,7 @@ class GalleryMixin(MainHost):
             video = self._video_source_node()
             if video is not None:
                 video.params["video_path"] = ""
-            self._append_log_hint("已清除画布内容（图像列表里没有可删除的条目）")
+            self._append_log_hint("已清除画布内容")
             return
         frame = gallery.item_frame(item)
         path = gallery.item_path(item)

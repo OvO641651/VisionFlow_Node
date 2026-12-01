@@ -762,6 +762,15 @@ class MainWindow(CameraMixin, VideoMixin, GalleryMixin, FlowEngineMixin, ParamSt
         _view = self.flow_page_mgr.current_page.get("view")
         if _view is not None and hasattr(_view, "_apply_canvas_rect"):
             _view._apply_canvas_rect()
+        # ★ 批次6 目标6-P1：删掉的是**活源节点**（相机源/视频源）时，
+        #   设备不能漏着——停播 +（确认本页没有别的活源才）释放 + 清画布。
+        #   撤销删除也走这里（命令 undo 后同样会调），一处覆盖两个入口。
+        try:
+            from services import live_source_service as _lss
+            _lss.on_node_removed(self, node_to_delete)
+        except Exception:
+            import traceback
+            traceback.print_exc()
 
     def update_all_edges(self):
         """可更新的边缘连接曲线，移动方框后曲线会跟着移动"""

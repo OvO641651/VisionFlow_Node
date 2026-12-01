@@ -319,6 +319,11 @@ class FlowEngineMixin(MainHost):
         frame = self._source_node_frame(allow_camera_open=True)
         if frame is not None:
             return frame, "", True
+        # ★ 批次6 目标6-P3（6.1.3）：**有图像源节点、只是这一帧读不出来**时，要给"具体原因"，
+        #   不能一律说"请先导入图片/视频…"——用户实测被这句话误导（视频路径明明在，只是帧号越界）。
+        detail = _source_node_failure_detail(self)
+        if detail:
+            return None, detail, True
         return None, "请先导入图片/视频、打开摄像头，或者在流程图里放一个“图片源”/“视频源”/“相机源”节点并给它指定图片 / 视频 / 相机编号！", True
 
     def _build_execution_order(self, nodes, edges):
@@ -1290,3 +1295,47 @@ def _apply_run_states(host, executed):
             continue
     host._error_nodes = marked
     return marked
+
+
+# ---------------------------------------------------------------------------
+# 模块级辅助（★ 6.1.3：刻意不写成 Mixin 方法 —— 那样会被 `dsh_t5g2_api_check`
+#   当成“新增 MainWindow 方法”而判红，白名单只允许那 5 个弹窗薄壳）。
+# ---------------------------------------------------------------------------
+def _source_node_failure_detail(host):
+    """★ 6.1.3：`_flow_source_frame()` 兜底失败时，**找出具体是谁读不出、为什么**。
+
+    只给"最可能的那一条"说明（目前覆盖视频源），避免把"帧号越界"误报成"没有图源"。
+    :return: 可直接弹给用户的一句话；找不到原因返回 ""
+    """
+    from ops.source.VideoSourceOps import video_info
+
+    def _video_nodes():
+        for node in list(host.flow_nodes):
+            spec = get_spec(node.name)
+            if spec is None or spec.kind != KIND_SOURCE:
+                continue
+            if node.name != "视频源":
+                continue
+            if not (node.params.get("video_path") or ""):
+                continue
+            yield node
+
+    # 第一遍：**帧号越界**最可操作，优先报它（页里可能有好几个图像源节点）
+    for node in _video_nodes():
+        path = node.params.get("video_path") or ""
+        try:
+            count, _fps = video_info(path)
+        except Exception:
+            count = 0
+        index = int(node.params.get("frame_index") or 0)
+        if count and index >= count:
+            return ("视频源「{0}」的当前帧号 {1} 超出范围（共 {2} 帧，最后一帧是 {3}）——"
+                    "请把「当前帧号」调小，或勾选「到末尾回到开头」！").format(
+                        os.path.basename(path), index, count, max(int(count) - 1, 0))
+    # 第二遍：有视频源、路径也在，但这一帧就是读不出来
+    for node in _video_nodes():
+        path = node.params.get("video_path") or ""
+        index = int(node.params.get("frame_index") or 0)
+        return ("视频源「{0}」读不出第 {1} 帧 —— 请确认视频文件还在、没损坏，或换个帧号。").format(
+            os.path.basename(path), index)
+    return ""

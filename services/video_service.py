@@ -23,7 +23,12 @@ class VideoMixin(MainHost):
         """
         video = self._video_source_node()
         path = (video.params.get("video_path") or "") if video is not None else ""
-        if not path or path == getattr(self, "_video_params_path", None):
+        if not path:
+            # ★ 6.1.3 防御：路径为空时**清掉缓存** —— 否则旧缓存会挡住"后来又有路径"时的重载，
+            #   表现为"参数窗口里明明有视频路径、执行却说没有可用的图源"。
+            self._video_params_path = None
+            return
+        if path == getattr(self, "_video_params_path", None):
             return
         self._video_params_path = path
         has_store = any(VIDEO_ROI_KEY in (getattr(n, "params_per_image", None) or {})
@@ -185,6 +190,10 @@ class VideoMixin(MainHost):
             if video.params.get("loop"):
                 video.params["frame_index"] = 0          # 反复播放
             else:
+                # ★ 批次6 目标6-P3（6.1.3 用户实测）：停播时**把帧号夹回最后一帧**，不要停在 count（越界）。
+                #   原来只停播、帧号留在 217（= 总帧数）⇒ 之后再点执行，`run_video` 读第 217 帧
+                #   （有效 0~216）读不出来 ⇒ 上层还会误报"请先导入图片/视频…"（用户实际报的就是这个）。
+                video.params["frame_index"] = max(int(count) - 1, 0)
                 self._stop_video_playback("已播到末尾")
                 return
         # ★ 批次5目标5-M1：播放期间把"图像源 (n/N)"标签交给播放侧（免得点图库时被图库计数顶一下又弹回）
