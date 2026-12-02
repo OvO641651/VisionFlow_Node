@@ -46,7 +46,7 @@ from services.undo_service import UndoMixin    # ★ 批次5 目标4：撤销 / 
 
 # ★ 批次6 目标5-M2b：顶部按钮**只显示图标**（文字进 tooltip）
 #   ⇒ 尺寸再收一档：80x52 → **55x55**（用户 2026.10.27 拍板）
-TOP_BUTTON_W, TOP_BUTTON_H = 55, 55
+TOP_BUTTON_W, TOP_BUTTON_H = 50, 50
 
 # ★ 批次6 目标5-M2：顶部 8 个按钮 → 图标 key（用户 2026.10.27 提供的 icons/button_icons/）
 TOP_BUTTON_ICONS = {
@@ -59,7 +59,17 @@ TOP_BUTTON_ICONS = {
     "btn_undo": "undo",
     "btn_redo": "redo",
 }
-TOP_ICON_SIZE = 30   # 按钮图标 30×30（方案 §8.2 的两档之一）
+TOP_ICON_SIZE = 45   # 按钮图标 30×30（方案 §8.2 的两档之一）
+
+# ★ 批次6 目标7-M3（2026.12.2 用户要求）：顶部按钮**去灰底**，观感与图库工具栏一致
+#   ★ `QPushButton` **没有 `autoRaise`**（那是 QToolButton 的）⇒ 只能走 QSS；
+#   配色与 `widgets/gallery_icons.py::BTN_QSS` 保持同一套（hover #e6e6e6 / pressed #d8d8d8）。
+TOP_BTN_QSS = (
+    "QPushButton{background:transparent;border:none;}"
+    "QPushButton:hover{background:#e6e6e6;border-radius:4px;}"
+    "QPushButton:pressed{background:#d8d8d8;border-radius:4px;}"
+    "QPushButton:disabled{background:transparent;border:none;}"
+)
 
 # ★ 批次6 目标5-M2b：按钮**只显示图标**，原文字挪到 **tooltip**
 TOP_BUTTON_TEXTS = {
@@ -87,6 +97,7 @@ def _apply_top_button_size(host):
     for nm in names:
         btn = host.main_window.findChild(QtWidgets.QPushButton, nm)
         if btn is not None:
+            btn.setStyleSheet(TOP_BTN_QSS)                     # ★ 目标7-M3：去灰底（保 hover/pressed）
             btn.setFixedSize(TOP_BUTTON_W, TOP_BUTTON_H)
             btn.setText("")                                    # ★ 只显示图标
             _tip = TOP_BUTTON_TEXTS.get(nm)

@@ -13177,6 +13177,96 @@ A 步取证（只读探针 `temp/dsh_t6_g6_p3probe.py`）：
 ### 九、M2 结论与遗留
 - **M2 ✅ 完成**；★ **M3（顶部 8 按钮透明底）一行未碰**，等你验收 M2 后再开。
 
+## 2026.12.2 批次6目标7-M3 19:01
+
+存在问题（用户 2026.12.2 原话）：
+  「把**顶部的按钮区也改成和工具栏按钮一样背景透明的形式，去除灰色的按钮背景**。」
+
+★ 关键事实：`QPushButton` **没有 `autoRaise`**（那是 `QToolButton` 的属性）⇒ 图库工具栏那套
+  `setAutoRaise(True)` 在顶部按钮上用不了 ⇒ **只能 `setStyleSheet`**，且 hover / pressed / disabled 三态都要自己写。
+
+修改（`main.py` 两处；`main.py` 1332 → 1343 行 ≤1400）：
+  1、新增常量 `TOP_BTN_QSS`（放在 `TOP_ICON_SIZE` 之后）：
+     `QPushButton{background:transparent;border:none;}`
+     `QPushButton:hover{background:#e6e6e6;border-radius:4px;}`
+     `QPushButton:pressed{background:#d8d8d8;border-radius:4px;}`
+     `QPushButton:disabled{background:transparent;border:none;}`
+     —— 配色与 `widgets/gallery_icons.py::BTN_QSS` **同一套**（用户拍板：完全一致 + 圆角 4px）。
+  2、`_apply_top_button_size()` 循环里加 `btn.setStyleSheet(TOP_BTN_QSS)`（在 `setFixedSize` 之前）。
+
+判据（新建第 66 套 `tests\dsh_t7_m3_check.py`，11 项）：
+  styleSheet 含 transparent/hover · **基础态无实心背景**（`QPushButton{background:#` 不出现）·
+  尺寸/iconSize/text/tooltip 全**引用常量** · 8 按钮都有图标 · 顶部不裁切（8×TOP_BUTTON_W ≤ 窗口宽，纯算术）·
+  **`:disabled` 规则存在** · **图标未被 QSS 压变形**（pixmap == TOP_ICON_SIZE）。
+  ★ 连跑 5 次 exit = 0,0,0,0,0。
+
+探针（`temp\dsh_t7_m3_probe.py`，真实 show 的窗口）：
+  · 改前：8 个 `styleSheet` 全为空（系统原生灰底）· 55×55 · iconSize 30×30 · text 空 · pixmap 30×30。
+  · 改后：8 个 `styleSheet` 都 == `TOP_BTN_QSS` · 尺寸/iconSize/text 全不变 · **pixmap 仍 30×30（没被压变形 ⇒ 不需要补 padding:0）**。
+
+★ 一处判据口径的发现（写清，避免以后误解）：
+  `services/undo_service.py:447` `widget.setToolTip(tip if enabled else "")`
+  ⇒ **撤销/重做"不可用时"会主动清空 tooltip**（批次5 目标4 的既有设计）
+  ⇒ 判据只对 **`isEnabled()` 的按钮**断言 tooltip == `TOP_BUTTON_TEXTS`，**禁用态允许为空**。
+  （首版判据没区分这个，③d 直接红；核实清楚后按"既有行为不在 M3 范围"改判据，而不是去改 undo_service ✗）
+
+验证：`py_compile main.py` · 探针改前/改后 · 第 66 套 11/11 + 连跑 5 次 exit=0 · 全量门禁 · 截图目视（改前灰底/改后只剩图标，两图同尺寸 502×78）。
+
+## 总结：批次6 目标7-M3「顶部 8 个按钮改透明底」整体总结（2026.12.2 19:13）
+
+**一句话**：把顶部 8 个按钮的**系统原生灰底 + 边框**去掉（只留图标，与图库工具栏观感一致），靠 **`TOP_BTN_QSS`** 提供 `transparent` 底 + **hover/pressed/disabled 三态**；★ 关键是 **`QPushButton` 没有 `autoRaise`** ⇒ 只能用 QSS。共 **1 次代码修改**（`7.3.1`，★ 批次6 最后一个代码任务），门禁 **66 套 1524 项全绿**。
+
+### 一、用户口径（原话）
+- 「把**顶部的按钮区也改成和工具栏按钮一样背景透明的形式，去除灰色的按钮背景**。」
+- 拍板 3 条：① hover/pressed 配色**与图库工具栏完全一致**（`#e6e6e6` / `#d8d8d8`）② hover **圆角 4px** ③ 判据**新建第 66 套**。
+- ★ 另一条：M3 做完后用户**自行把** `TOP_BUTTON_W/H` 改成 **50,50**、`TOP_ICON_SIZE` 改成 **45**，让我**跑门禁确认** ⇒ **66 套 1524 项仍全绿** ✓
+
+### 二、改前探针实测
+8 个按钮 `styleSheet` **全为空**（⇒ 系统原生灰底）· 55×55 · `iconSize 30×30` · text `''` · pixmap 30×30 · `main.ui` 里 8 个按钮**无内联 styleSheet**。
+
+### 三、★ 关键事实与改法
+> **`QPushButton` 没有 `autoRaise`**（那是 `QToolButton` 的）⇒ 工具栏那套 `setAutoRaise(True)` **在顶部按钮上不能用** ✗ ⇒ **只能 `setStyleSheet`**，并自己补齐 **hover / pressed / disabled 三态**
+
+```python
+TOP_BTN_QSS = (
+    "QPushButton{background:transparent;border:none;}"
+    "QPushButton:hover{background:#e6e6e6;border-radius:4px;}"
+    "QPushButton:pressed{background:#d8d8d8;border-radius:4px;}"
+    "QPushButton:disabled{background:transparent;border:none;}"
+)
+```
++ `_apply_top_button_size()` 循环里加一行 `btn.setStyleSheet(TOP_BTN_QSS)`（**仅 `main.py` 2 处**，1332 → **1343 行**）
+
+### 四、改后实测
+8 个 `styleSheet` **都 == `TOP_BTN_QSS`** ✓ · 尺寸/`iconSize`/text **全不变** ✓ · ★ **图标 pixmap 仍 30×30（QSS 没把内容区压变形 ⇒ 不必补 `padding:0`）** ✓ · 8×`TOP_BUTTON_W`=440 ≤ 窗口宽 ✓
+
+### 五、★ 判据口径的一处发现（避免把既有行为当回归）
+首版断言「tooltip == `TOP_BUTTON_TEXTS`」在 **`btn_undo` / `btn_redo`** 上**直接红** ⇒ 查明 `services/undo_service.py:447` `setToolTip(tip if enabled else "")` —— **撤销/重做"不可用"时会主动清空 tooltip**（批次5 目标4 的既有设计）⇒ 判据改为**只对 `isEnabled()` 的按钮断言**，禁用态允许为空 ✓（**没有去改 `undo_service`**，那不属 M3 范围）
+
+### 六、判据（新建第 66 套，11 项，★ 全引用常量）
+styleSheet 含 `transparent`+`hover`（引用 `main.TOP_BTN_QSS`）· **基础态无实心背景** · 尺寸/`iconSize`/text/tooltip（**只对启用中的**）· 8 按钮都有图标 · **顶部不裁切（纯算术）** · **`:disabled` 规则存在** · **图标未被压变形**
+**单跑 11/11 · 连跑 5 次 exit=0** ✓
+
+### 七、★★ 抗调参实证（用户亲测）
+用户把 **`TOP_BUTTON_W/H` → 50,50**、**`TOP_ICON_SIZE` → 45** 后复跑门禁：
+- 全量 **66 套 1524 项 FAIL 0** ✓
+- 第 60 套 **11/11**、第 66 套 **11/11** 全 PASS（含"**图标未被压变形 pixmap == 45×45**""**8×50=400 ≤ 窗口宽**"）
+⇒ 证明"**判据引用常量**"（`5.2.3` 起做的抗调参改造）**真的兑现了** ✓
+
+### 八、★ 两条教训
+1. ★★ **换"按钮外观"要先确认控件有没有现成的"扁平"开关** —— `QToolButton` 有 `autoRaise`、**`QPushButton` 没有** ⇒ 没有就只能 QSS + **自己补 hover/pressed/disabled 三态**。
+2. ★★ **判据涉及 tooltip 要先查"谁会在别处改它"** —— 本例撤销/重做在**禁用时会清空 tooltip**（既有设计），不查就会把既有行为当回归 ✗。
+
+### 九、验证与产物
+- 门禁 **66 套 1524 项全绿**（连跑 3 次）；第 66 套 **11 项**、**连跑 5 次 exit=0**；
+- 截图：「〇之五十四」4 张（`t7_m3_before_top.png` **灰底+边框** · ★ `t7_m3_after_top.png` **只剩图标**（同为 502×78，便于对比）· hover 尝试（★ 无头不可靠，已注明"以实机为准"）· 整窗）；
+- 改动面：**仅 `main.py`**（2 处）+ 第 66 套；`main.ui` / `widgets` / `services` / `core` / `ops` / `ui` / `icons` **全未改**；**老用例一条未改**。
+
+### 十、M3 结论与状态
+- **M3 ✅ 完成**（`7.3.1`）；
+- ★ **目标7 M1 ✅ / M2 ✅ / M3 ✅ 三个 M 已完成**；
+- ★★ **但用户 2026.12.2 声明"目标7 还有一些问题，之后再说明"⇒ 暂不做批次6 整体收尾**，等用户报出剩余问题再处理。
+
 ## 全项目里程碑索引（2026.10.12 M3 收口时建立；2026.10.13 扩到全项目 + 定"新条目带批次号"约定 + 01:18 **挪到文件最后**）
 
 > **用法**：查某件事**先看这张表**，再到正文里按"可搜的关键日志条目"去找；**"现行口径"一列是唯一权威**
