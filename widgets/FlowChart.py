@@ -14,6 +14,9 @@ from PySide2.QtWidgets import (
     QGraphicsView, QGraphicsScene, QGraphicsItem,
     QStyleOptionGraphicsItem, QMenu, QAction
 )
+# ★ 批次6 目标7-M1：只认左键的菜单（右键 / 中键点菜单项不再触发）
+from widgets.menu_helpers import LeftOnlyMenu
+
 
 
 # ★ 批次6 目标1-M1（2026.10.17，用户报"拖动节点后其它节点留在最左边"）：
@@ -472,7 +475,7 @@ class NodeItem(QObject, QGraphicsRectItem):
         菜单里只有"删除节点"：灰度的"作用于整图"已经挪到它自己的参数窗口里了。
         单独抽成函数是为了能自动化测试（不必真的弹菜单等用户点）。
         """
-        menu = QMenu()
+        menu = LeftOnlyMenu()   # ★ 目标7-M1：只认左键
         actions = {"delete": QAction("删除节点", menu)}
         menu.addAction(actions["delete"])
         return menu, actions
@@ -880,7 +883,7 @@ class EdgeItem(QGraphicsPathItem):
 
     def contextMenuEvent(self, event):
         """右键点击连线时弹出菜单，实现删除连线"""
-        menu = QMenu()
+        menu = LeftOnlyMenu()   # ★ 目标7-M1：只认左键
         delete_action = QAction("删除连线", menu)
         menu.addAction(delete_action)
         action = menu.exec_(event.screenPos())
@@ -1557,7 +1560,7 @@ class FlowchartView(QGraphicsView):
         :param scene_pos: 建节点用的"**节点中心**"（场景坐标）；None ⇒ 用当前视口中心兜底。
         一级 = 树干（顺序与左侧树一致），二级 = 节点名；**不含测试夹具**（清单见 `core/node_catalog.py`）。
         """
-        menu = QMenu(self)
+        menu = LeftOnlyMenu(self)   # ★ 目标7-M1：只认左键
         # ★ 批次6 目标1-M5：**工具项放菜单最顶部**（用户 2026.10.18：节点类型一多，“添加节点”会很长，
         #   工具项若放下面会被挤到底部、越来越难找 ⇒ 固定在顶部，永远看得见）。
         act_center_sel = QAction("居中所选", menu)
@@ -1577,8 +1580,17 @@ class FlowchartView(QGraphicsView):
             empty.setEnabled(False)
             menu.addAction(empty)
             return menu
+        # ★ 目标7-M1b（2026.12.2，用户报「右键画布弹出的菜单里，中键/右键仍能选节点」）：
+        #   `QMenu.addMenu("名字")` 返回的是**普通 QMenu** ⇒ 子菜单里按右键/中键照样会触发
+        #   ⇒ 子菜单必须**自己建成 LeftOnlyMenu**（保留 parent 与标题），只换顶层是不够的。
+        #   ★ 另：把子菜单引用存在菜单对象上（`_left_only_subs`），不让 PySide2 的包装器
+        #   在函数返回后被回收（实测探针里出现过 "Internal C++ object already deleted"）。
+        menu._left_only_subs = []
         for group, names in pairs:
-            sub = menu.addMenu(group)
+            sub = LeftOnlyMenu(group, menu)   # ★ 子菜单也只认左键
+            sub.setTitle(group)
+            menu.addMenu(sub)
+            menu._left_only_subs.append(sub)
             for name in names:
                 act = sub.addAction(name)
                 act.triggered.connect(

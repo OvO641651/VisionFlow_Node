@@ -1393,3 +1393,26 @@
 [2026-12-01T13:44:00.300Z] turn-stopping pid=5304 sid=f9a751bd reason=none wasDream=false
 [2026-12-01T14:00:13.467Z] hit-chain pid=5304 sid=f9a751bd textLen=74 hit=null
 [2026-12-01T14:01:39.293Z] turn-stopping pid=5304 sid=f9a751bd reason=none wasDream=false
+[2026-12-01T14:13:06.698Z] hit-chain pid=5304 sid=f9a751bd textLen=307 hit=null
+[2026-12-01T14:13:22.560Z] turn-stopping pid=5304 sid=f9a751bd reason=none wasDream=false
+[2026-12-01T14:18:53.912Z] hit-chain pid=5304 sid=f9a751bd textLen=179 hit=null
+[2026-12-01T14:23:22.234Z] turn-stopping pid=5304 sid=f9a751bd reason=none wasDream=false
+[2026-12-02T05:19:25.308Z] check sid=f9a751bd active=false idle=53763s
+[2026-12-02T05:19:25.343Z] dream start pid=5624 session=f9a751bd rounds=3 T=1796135002227
+[2026-12-02T05:20:07.543Z] turn-stopping pid=5624 sid=f9a751bd reason=none wasDream=true
+[2026-12-02T05:20:07.555Z] dream group 2/3 steered
+[2026-12-02T05:20:31.424Z] turn-stopping pid=5624 sid=f9a751bd reason=none wasDream=true
+[2026-12-02T05:20:31.435Z] dream group 3/3 steered
+[2026-12-02T05:20:42.418Z] turn-stopping pid=5624 sid=f9a751bd reason=none wasDream=true
+[2026-12-02T05:20:42.455Z] dream done session=f9a751bd groups=3 stamped=49
+[2026-12-02T05:21:59.003Z] turn-stopping pid=5624 sid=f9a751bd reason=none wasDream=false
+[2026-12-02T05:37:17.395Z] pre-step first pid=5624 sid=f9a751bd priorUser=241 userMsgs=1
+[2026-12-02T05:37:17.402Z] hit-chain pid=5624 sid=f9a751bd textLen=30 hit=yes
+[2026-12-02T05:37:35.753Z] turn-stopping pid=5624 sid=f9a751bd reason=none wasDream=false
+[2026-12-02T05:45:36.064Z] turn-stopping pid=5624 sid=f9a751bd reason=none wasDream=false
+[2026-12-02T05:49:13.138Z] hit-chain pid=5624 sid=f9a751bd textLen=36 hit=yes
+[2026-12-02T05:49:35.611Z] turn-stopping pid=5624 sid=f9a751bd reason=none wasDream=false
+[2026-12-02T05:55:05.549Z] turn-stopping pid=5624 sid=f9a751bd reason=none wasDream=false
+[2026-12-02T05:55:09.720Z] turn-stopping pid=5624 sid=f9a751bd reason=none wasDream=false
+[2026-12-02T05:56:47.875Z] hit-chain pid=5624 sid=f9a751bd textLen=34 hit=yes
+[2026-12-02T05:58:02.161Z] turn-stopping pid=5624 sid=f9a751bd reason=none wasDream=false

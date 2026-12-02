@@ -4,6 +4,9 @@ from PySide2.QtWidgets import (QWidget, QVBoxLayout, QLabel, QTabWidget,
                                QStyleOptionSlider, QHBoxLayout)
 from PySide2.QtCore import QObject, Qt, QEvent, QTimer
 
+# ★ 批次6 目标7-M1：只认左键的菜单（标签栏右键菜单也不许右键 / 中键误触发）
+from widgets.menu_helpers import LeftOnlyMenu
+
 # ★ 批次6 目标1-M3：画布右下角小地图（全局一个，换页重绑）
 from widgets.flow_minimap import FlowMiniMap
 
@@ -578,7 +581,7 @@ class FlowPageManager(QObject):
         # 右击的必须是一个真正的页面（"+"那个装饰标签不算），对应的菜单项才可用
         clicked_page = self._page_at(click_index)
 
-        menu = QMenu(self.tab_widget)
+        menu = LeftOnlyMenu(self.tab_widget)   # ★ 目标7-M1：只认左键
         act_add = menu.addAction("添加页面")
         act_rename = menu.addAction("重命名页面")
         act_del = menu.addAction("删除页面")
