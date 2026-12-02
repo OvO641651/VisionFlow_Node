@@ -13073,6 +13073,110 @@ A 步取证（只读探针 `temp/dsh_t6_g6_p3probe.py`）：
 ### 五、M1 结论与遗留
 - **M1 ✅ 完成**（`7.1.1` + `7.1.2`）；★ **M2（折叠 + 双击复位状态同步）、M3（顶部 8 按钮透明底）一行未碰**，等你验收 M1 后再开。
 
+## 2026.12.2 批次6目标7-M2 18:45
+
+存在问题（用户 2026.12.1 实测，原话）：
+  「如果**点击了树控件把手把树控件隐藏了，再双击布局恢复布局，会导致树控件没有显示，但是却占了布局**的问题。」
+
+原因分析（★ 探针实测，与我原先的猜测**不完全一致**，以实测为准）：
+  折叠在**有 `main_splitter` 时**（`_ToolboxCollapseHost._toggle_with_splitter`）做**三件事**：
+    ① `self._panel.setVisible(False)`（工具箱 Tab 隐藏）
+    ② `self._closed = True`
+    ③ `sp.setSizes([把手宽, w//2, w-w//2])`
+  而双击分界线只调 `reset_splitters()`，它**只 `setSizes(默认)`** ⇒
+    · **面板仍隐藏** ⇒ 树看不见；
+    · **`_closed` 仍 True** ⇒ 系统以为还折叠着（下次点把手会走"展开"分支，跳到折叠前旧尺寸）；
+    · 宽度还被**隐藏面板的 sizeHint** 拖成 **147**（基线 226）⇒ 只回来一部分。
+  ⇒ 用户看到的正是「**占了布局却看不到树**」✗
+  ★ 我原先怀疑的"内部布局比例被压扁（`_apply_collapse_ratio(..., True)`）"**只对"无 splitter 的老路径"成立**，
+    本轮实测**主因是 `panel.setVisible(False)` 没有被复位** —— 这条差异已写进方案 §十三 第 96 条。
+
+修改（`widgets/FlowPages.py`，方案 `7.2.1`）：
+  1、`_ToolboxCollapseHost` 新增 **`reset_to_expanded()`**：**可见性 + `_closed` + 箭头 + 折叠前快照
+     （`_saved_sizes` / `_saved_width`）一次复位**；★ **未折叠时调用无副作用**（判据 ⑥ 钉住）。
+  2、`reset_splitters()` **开头**先调 `_reset_toolbox_collapse(host)`（★ **顺序：先复位折叠态、再按常量
+     `setSizes`**，反了宽度会被隐藏面板吃掉）。
+  3、新增**模块级** `_reset_toolbox_collapse(host)`（★ 模块级**不是** MainWindow 方法，否则
+     `dsh_t5g2_api_check` 会判"新增方法"照红）；对 `host` 与 `host.main_window` **两条都兼容**
+     （★ 实测产品里 `install_toolbox_collapse(self.main_window)` / `install_main_splitter(self.main_window)`
+     传的都是 **QMainWindow** ⇒ 属性挂在 `main_window` 上）。
+  4、顺带：`_toggle_with_splitter` 里硬编码的 `handle = 14` 改成引用 **`COLLAPSE_HANDLE_W`**（用户改常量才生效）。
+
+验证（全真跑）：
+  · **探针** `temp\dsh_t7_m2_probe.py`（真实 show 的窗口）：
+      改前 —— 折叠后 `sizes=[14,614,614]`、`panel.isVisible=False`、`_closed=True`；
+                 双击复位后 `sizes=[147,591,504]`、**`panel.isVisible=False`、`_closed=True`** ✗（bug 复现）；
+      改后 —— 双击复位后 `sizes=[226,512,504]`（**与初始态完全一致**）、`panel.isVisible=True`、
+                 `_closed=False`、箭头 `<` ✓；把手双向可用（折叠 ⇒ 14 / 展开 ⇒ 226）；连点两次幂等 ✓。
+  · **新建第 65 套** `tests\dsh_t7_m2_check.py` **10 项全 PASS**（★ 全程**不写死 174 / 14**：
+      ①折叠后双击复位 sizes **等于未折叠时复位的基线**（同一次运行内两两比较）· ②树**可见**且宽 > `COLLAPSE_HANDLE_W` ·
+      ③`_closed=False` 且箭头 == `COLLAPSE_ARROW_OPEN` · ④复位后把手**双向**可用 · ⑤**幂等** ·
+      ⑥未折叠时复位**无副作用** · ⑦**双击真实事件路径**（`_SplitterResetHost.eventFilter`）能触发复位）；
+      **连跑 5 次 exit=0,0,0,0,0**。
+  · 全量门禁 **65 套 1513 项 FAIL 0**（口径一致 `v7.2.1`）· `dsh_m3_index_check` 无失败 ·
+     `dsh_t5g2_api_check` 通过（未新增 MainWindow 方法）。
+  · 截图：`backups\_ui_preview\` 4 张（折叠态 / 复位后树回来 各 左区 + 整窗），已登记《截图索引》「〇之五十三」，
+     已 `read_image` **目视确认**（折叠态只剩把手 + 画布；复位后**工具箱 / 折叠 / 搜索节点·分组 / 节点算子树全部回来**）。
+  · 产物：改前备份 `_backup_VisionFlowNoed_before_t7_m2`（914 文件）· 快照 `_at_20261202_1845`（923 文件） ·
+     方案 `v7.2.1`（2055 行；§3.2.7 **M2 ✅** · §十三 **第 96 条**）· `plan\` 只剩 v7.2.1。
+  · 改动面：**仅** `widgets\FlowPages.py` + 第 65 套（新）；`main.py`(1332) / `main.ui` / `services` / `core` / `icons` **均未动**。
+
+★ 一条要记住的教训：
+  **"折叠状态"是三件套（可见性 + 状态标记 + 尺寸），只改尺寸 = 占着布局看不见** ——
+  凡"某个状态由多处实现"的功能，**复位时必须一次同步全部**；且**折叠前快照要清掉**，
+  否则复位后第一次展开会跳回"折叠前的旧尺寸"。
+
+遗留：
+  · M2 ✅ 完成；**M3（顶部 8 个按钮透明底）一行未碰**，等用户验收 M2 后再开。
+
+## 总结：批次6 目标7-M2「折叠 + 双击复位状态同步」整体总结（2026.12.2 18:51）
+
+**一句话**：修掉「**折叠工具箱后双击分界线复位 ⇒ 树不显示、却占着左侧宽度**」—— 根因是**折叠是"三件套"**（`setVisible(False)` + `_closed=True` + `setSizes`），而 `reset_splitters()` **只改了尺寸**。新增 `reset_to_expanded()` 一次复位三样，并在复位入口**先复位折叠态、再设尺寸**。共 **1 次代码修改**（`7.2.1`），门禁 **65 套 1513 项全绿**。
+
+### 一、用户口径（原话）
+- 「如果**点击了树控件把手把树控件隐藏了，再双击布局恢复布局，会导致树控件没有显示，但是却占了布局**的问题。」
+- 立项时问：「这些问题是需要**分开添加的目标6 的 M2 到 M4** 吗，还是可以根据**其他的修改顺序**来执行。」⇒ 定：**新开目标7、3 个 M、按严重性 M1→M2→M3、每个 M 单独验收**。
+
+### 二、改前探针实测（bug 坐实）
+| 阶段 | `sizes` | 面板可见 | `_closed` | 箭头 |
+|---|---|---|---|---|
+| 初始 | [226, 512, 504] | True | False | `<` |
+| 折叠后 | [14, 614, 614] | **False** | True | `>` |
+| ★ **双击复位（改前）** | **[147, 591, 504]** | ★ **False** | ★ **True** | `>` |
+
+⇒ 宽度只回来 **147（基线 226）**、**面板仍隐藏** ⇒ 正是"占了布局却看不到树"。
+
+### 三、★ 真因（预判被实测否掉，以实测为准）
+- 折叠**有 `main_splitter` 时**做**三件套**：**`panel.setVisible(False)`** + `_closed=True` + `setSizes([把手宽,…])`
+- `reset_splitters()` **只 `setSizes`** ⇒ **主因 = `setVisible(False)` 没被复位**（`_closed` 仍 True、宽度还被隐藏面板的 sizeHint 拖成 147）
+- ★ 立项时我预判的"**内部布局比例被压扁**（`_apply_collapse_ratio(...,True)`）"**只在无 splitter 的老路径成立**，本轮不是主因 ✗
+
+### 四、改了什么（仅 `widgets/FlowPages.py`，4 处）
+1. `_ToolboxCollapseHost` 新增 **`reset_to_expanded()`**：**可见性 + `_closed` + 箭头/tooltip + 折叠前快照（`_saved_sizes`/`_saved_width`）一次复位**；**未折叠时无副作用**；
+2. `reset_splitters()` **开头**先 `_reset_toolbox_collapse(host)` —— ★ **顺序：先复位折叠态、再 `setSizes`**（反了宽度会被隐藏面板吃掉）；
+3. 新增**模块级** `_reset_toolbox_collapse()`（★ 非 MainWindow 方法，否则 `dsh_t5g2_api_check` 照红；**对 `host` 与 `host.main_window` 两条兼容** —— 产品里传的是 **QMainWindow**）；
+4. `_toggle_with_splitter` 里**硬编码 `handle = 14` → 引用常量 `COLLAPSE_HANDLE_W`**。
+
+### 五、改后读数
+复位后 `sizes=[226,512,504]`（**与初始态完全一致**）· 面板可见 **True** · `_closed=False` · 箭头 `<` ✓ · 把手**双向**（14 ↔ 226）✓ · **幂等** ✓ · **未折叠时复位无副作用** ✓
+
+### 六、判据（新建第 65 套，10 项，★ 全程不写死 174/14）
+① 前置（控件都在）· ① 折叠后左宽 ≈ `COLLAPSE_HANDLE_W` · ① 折叠后复位 `sizes` **== 未折叠时复位的基线**（**同一次运行内两两比较**）· ② 树**可见且宽 > 把手** · ③ `_closed=False` + 箭头 `COLLAPSE_ARROW_OPEN` · ④ **把手双向** · ⑤ **幂等** · ⑥ 未折叠复位**无副作用** · ⑥b 基线本身"展开且可见" · ⑦ ★ **双击真实事件路径**（`_SplitterResetHost.eventFilter` 收 `MouseButtonDblClick`）能触发复位
+**单跑 10/10 · 连跑 5 次 exit=0** ✓
+
+### 七、★ 两条教训
+1. ★★ **"折叠状态" = 三件套（可见性 + 状态标记 + 尺寸）** —— **只改尺寸 = 占着布局看不见**；修"复位"必须**三样一起还原**。
+2. ★★ **折叠前快照（`_saved_sizes`/`_saved_width`）必须清掉** —— 否则复位后第一次展开会**跳回旧尺寸**。
+3. ★ **立项时的预判要拿探针验证** —— 本轮"内部布局被压扁"被实测否掉，真因是 `setVisible(False)`。
+
+### 八、验证与产物
+- 门禁 **65 套 1513 项全绿**（口径 `v7.2.1`）；第 65 套 **10 项**、**连跑 5 次 exit=0**；
+- 截图：「〇之五十三」4 张（`t7_m2_collapsed_left.png` 折叠态只剩 14px 把手 · ★ `t7_m2_after_reset_left.png` **复位后工具箱树全部回来** · 两张整窗）；
+- 改动面：**仅 `widgets\FlowPages.py`（4 处）** + 第 65 套；★ **`main.py`(1332) / `main.ui` / `FlowChart.py` / `menu_helpers.py` / `services` / `core` 均未动**；**老用例一条未改**。
+
+### 九、M2 结论与遗留
+- **M2 ✅ 完成**；★ **M3（顶部 8 按钮透明底）一行未碰**，等你验收 M2 后再开。
+
 ## 全项目里程碑索引（2026.10.12 M3 收口时建立；2026.10.13 扩到全项目 + 定"新条目带批次号"约定 + 01:18 **挪到文件最后**）
 
 > **用法**：查某件事**先看这张表**，再到正文里按"可搜的关键日志条目"去找；**"现行口径"一列是唯一权威**

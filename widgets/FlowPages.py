@@ -1002,7 +1002,15 @@ def capture_splitter_defaults(host):
 
 
 def reset_splitters(host):
-    """双击分界线 ⇒ 回到**启动初始布局**（★ 4.1.3 起与 `MAIN/RIGHT_SPLITTER_DEFAULT` 共用同一份数字）。"""
+    """双击分界线 ⇒ 回到**启动初始布局**（★ 4.1.3 起与 `MAIN/RIGHT_SPLITTER_DEFAULT` 共用同一份数字）。
+
+    ★ 目标7-M2（7.2.1，2026.12.2 用户实测）：**折叠态也要一起复位**。
+      根因：折叠走的是"`panel.setVisible(False)` + `_closed=True` + `sizes=[14,…]`"三件事，
+      而本函数原来**只 setSizes** ⇒ 宽度回来一部分（被隐藏面板的 sizeHint 拖成 ~147）但
+      **工具箱 Tab 仍是隐藏的** ⇒ 用户看到的就是"树控件没有显示，但是却占了布局" ✗
+      ⇒ 先 `reset_to_expanded()`（让面板可见 + 清 `_closed`），**再**按常量 setSizes ✓
+    """
+    _reset_toolbox_collapse(host)
     done = []
     for name in (MAIN_SPLITTER_NAME, RIGHT_SPLITTER_NAME):
         sp = _find_splitter(host, name)
@@ -1022,6 +1030,23 @@ def reset_splitters(host):
         except RuntimeError:
             continue
     return done
+
+
+def _reset_toolbox_collapse(host):
+    """把折叠态复位成展开态（找不到折叠宿主就什么都不做）。
+
+    ★ 写模块级函数而不是 MainWindow 方法：`dsh_t5g2_api_check` 会判"新增方法"照红。
+    """
+    try:
+        collapse = getattr(host, "_toolbox_collapse", None)
+        if collapse is None:
+            collapse = getattr(getattr(host, "main_window", None), "_toolbox_collapse", None)
+        if collapse is None:
+            return False
+        collapse.reset_to_expanded()
+        return True
+    except Exception:
+        return False
 
 
 class _SplitterResetHost(QObject):
@@ -1217,7 +1242,7 @@ class _ToolboxCollapseHost(QObject):
 
     def _toggle_with_splitter(self, sp):
         """折叠 ⇒ sizes=[把手宽, w, w]（中:右 = 1:1）；展开 ⇒ 精确还原折叠前的 sizes。"""
-        handle = 14                       # 折叠把手常驻宽度（就 14px）
+        handle = COLLAPSE_HANDLE_W        # ★ 7.2.1：取常量（原来硬编码 14，用户改常量时不生效）
         total = sum(sp.sizes()) or sp.width()
         if self._closed:                  # 展开
             self._panel.setVisible(True)
@@ -1244,6 +1269,31 @@ class _ToolboxCollapseHost(QObject):
             self._closed = True
             self._button.setText(COLLAPSE_ARROW_CLOSED)
             self._button.setToolTip("展开工具箱")
+        _activate_parent_layout(self._panel)
+
+    def reset_to_expanded(self):
+        """双击分界线复位时调用：折叠态一律还原成**展开态**（★ 目标7-M2）。
+
+        折叠时做了三件事：`_panel.setVisible(False)` · `_closed=True` · `sizes=[14,…]`。
+        双击复位只改 sizes ⇒ 面板仍隐藏 ⇒ "占了布局却看不到树" ✗
+        这里把**可见性 + 状态标记 + 箭头 + 折叠前快照**全部复位（未折叠时调用无副作用）。
+        """
+        self._closed = False
+        try:
+            self._panel.setMinimumWidth(0)
+            self._panel.setVisible(True)          # ★ 关键：折叠时被 setVisible(False)
+        except RuntimeError:
+            return
+        # 无 main_splitter 的老路径用 stretch 折叠 ⇒ 这里一并还原（有 splitter 时是幂等的）
+        _apply_collapse_ratio(_side_by_side_layout(self._panel), False)
+        # ★ 清掉折叠前快照：否则复位后第一次展开会跳回"折叠前的旧尺寸"
+        self._saved_sizes = None
+        self._saved_width = 0
+        try:
+            self._button.setText(COLLAPSE_ARROW_OPEN)
+            self._button.setToolTip("折叠工具箱")
+        except RuntimeError:
+            pass
         _activate_parent_layout(self._panel)
 
     def toggle(self, *_args):
