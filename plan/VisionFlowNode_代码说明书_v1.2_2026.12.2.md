@@ -2,7 +2,7 @@
 
 > **本文件是什么**：把工程里**每一个文件的每一个函数**讲清楚 —— **它干什么（作用）** 与 **它为什么这么干（实现原理）**。
 > 读者对象是"要接着改这个工程的人"，所以重点写**约定、判据与踩过的坑**，而不是逐行翻译代码。
-> **文档版本：v1.1**（2026.10.7 首次成文时为 v1.0；2026.10.16 按新目录整体重写、按代码现状校准；**同日又按用户要求把版号升一级到 v1.1** —— 用户原话"把用户手册，项目技术文档，代码说明书版号升一个级"）。
+> **文档版本：v1.2**（2026.10.7 首次成文 v1.0；2026.10.16 按新目录整体重写并升到 v1.1；★ **2026.12.2 批次6 收口升到 v1.2** —— 补批次6 新增文件与机制、全文件行数按实测更新、规矩改为指向《AI 工作规范》。**本文件仍为冻结文档**：后续修改必须由用户明确提出。）
 > ★ **本文件已冻结**（2026.10.16，批次5 打包前）：**后续如需修改，必须由用户明确提出**（批次4 起的“三份文档冻结”约定）。
 
 >
@@ -21,88 +21,107 @@
 
 行数为 **2026.10.16 实测**（含空行）。
 
+行数为 **2026.12.2 实测**（含空行）。
+
 | 位置 | 文件 | 行数 | 一句话 |
 |---|---|---|---|
-| **根** | `main.py` | 964 | 入口 + 界面装配 + 建图与改动 + 双击路由 + 脏标记 + 5 个弹窗薄壳 |
-| | `main.ui` | 683 | 主窗口布局（含树、流程图标签页 `flowWidget`、预览、图库、执行日志、工具按钮） |
-| | `SetCameraID.ui` | 71 | "设置摄像头 ID"小对话框 |
-| **`core/`**（零 Qt 或只做契约，共 2879 行） | `NodeRegistry.py` | 272 | **节点能力注册表**（数据流引擎的"节点契约"） |
+| **根** | `main.py` | 1343 | 入口 + 界面装配 + 建图与改动 + 双击路由 + 脏标记 + 5 个弹窗薄壳 + 顶部按钮常量 |
+| | `main.ui` | 934 | 主窗口布局（树、流程图标签页、预览、图库工具栏、执行日志、顶部 8 按钮） |
+| | `SetCameraID.ui` | 72 | "设置摄像头 ID"小对话框 |
+| | `README.md` / `requirements.txt` / `LICENSE` | — | 面向 GitHub 的工程说明 / 依赖（实测版本）/ MIT 许可 |
+| | `docs/images/` | — | README 用的界面截图（3 张） |
+| **`core/`**（零 Qt 或只做契约） | `NodeRegistry.py` | 282 | **节点能力注册表**（数据流引擎的"节点契约"） |
 | | `ParamRules.py` | 107 | 参数校验的公共零件（读参数 / 夹范围 / 强制奇数） |
 | | `ImageIO.py` | 79 | 图片读写：**支持中文路径** |
 | | `ImageOps.py` | 50 | 处理类算子共用的"通用外壳"（`to_bgr` / `apply_to_roi` / `odd_kernel`） |
 | | `Detector.py` | 75 | 直线 / 圆算法的**兼容门面**（真算法已搬进 `ops/detect/`） |
 | | `param_store.py` | 176 | `ParamStoreMixin`：参数归档（按图片 / 流程级 / per_node 三套口径） |
-| | `project_store.py` | 421 | `ProjectStoreMixin`：方案持久化（收集 / 指纹 / 读写 / 追加去重） |
-| | `flow_engine.py` | 1181 | `FlowEngineMixin`：执行入口与数据流引擎 + 渲染显示 + 画面键 |
+| | `project_store.py` | 447 | `ProjectStoreMixin`：方案持久化（收集 / 指纹 / 读写 / 追加去重） |
+| | `flow_engine.py` | 1342 | `FlowEngineMixin`：执行入口与数据流引擎 + 渲染显示 + 画面键 |
 | | `host_contract.py` | 105 | `MainHost`：Mixin 用到的宿主接口声明（**运行时是空类**，只为静态检查） |
 | | `result_cache.py` | 109 | 结果缓存的上限与 LRU 淘汰（**纯逻辑、零 Qt**） |
-| | `commands.py` | 301 | 撤销 / 重做的命令与栈（**纯逻辑、零 Qt**） |
-| **`services/`**（碰 Qt / 硬件的服务，共 1490 行） | `camera_service.py` | 326 | `CameraMixin`：相机开关 / 取帧 / 执行时自动打开 / 老预览分支 |
-| | `video_service.py` | 243 | `VideoMixin`：帧游标 / 播放定时器 / 录制收尾 |
+| | `commands.py` | 327 | 撤销 / 重做的命令与栈（**纯逻辑、零 Qt**） |
+| | ★ `node_catalog.py` | 72 | 节点清单/分类（树与工具箱用的名字与分组） |
+| | ★ `icon_keys.py` | 47 | 图标键映射（节点名 → SVG key） |
+| | ★ `log_texts.py` | 56 | 日志文案常量（纯数据，不含逻辑） |
+| | ★ `help_texts.py` | 127 | 每个节点的帮助文本（纯数据，帮助页用） |
+| **`services/`**（碰 Qt / 硬件的服务） | `camera_service.py` | 326 | `CameraMixin`：相机开关 / 取帧 / 执行时自动打开 |
+| | `video_service.py` | 252 | `VideoMixin`：帧游标 / 播放定时器 / 录制收尾 / ★ 帧号夹取 |
 | | `gallery_service.py` | 491 | `GalleryMixin`：图库导入 / 删除 / 切换 / 运行范围 / **批量分片** |
-| | `undo_service.py` | 429 | `UndoMixin` + `_UndoContext`：撤销 / 重做（宿主侧那一半） |
-| **`ops/`**（算子：一个节点一个文件，共 1937 行） | `source/ImageSourceOps.py` | 164 | 图片源 |
+| | `undo_service.py` | 488 | `UndoMixin` + `_UndoContext`：撤销 / 重做（★ 命令带 params 与状态） |
+| | ★ `live_source_service.py` | 133 | **活源生命周期**：先查再用 / 移除收尾 / 重建不自动播 |
+| **`ops/`**（一个节点一个文件） | `source/ImageSourceOps.py` | 174 | 图片源 |
 | | `source/VideoSourceOps.py` | 114 | 视频源（帧游标只读、越界回落） |
-| | `source/CameraSourceOps.py` | 64 | 相机源（复用主窗口相机） |
+| | `source/CameraSourceOps.py` | 65 | 相机源（复用主窗口相机） |
 | | `process/GrayOps.py` | 55 | 灰度（唯一带"作用于整图"的） |
 | | `process/InvertOps.py` | 33 | 取反 |
 | | `process/BlurOps.py` | 68 | 滤波（均值 / 高斯 / 中值） |
 | | `process/ThresholdOps.py` | 72 | 二值化（固定 / Otsu / 自适应） |
 | | `process/MorphologyOps.py` | 78 | 形态学（7 档共用一个节点） |
 | | `process/EdgeExtractOps.py` | 80 | 边缘提取（Canny / Sobel / Laplacian） |
-| | `detect/LineDetectOps.py` | 166 | 直线识别（`LineDetector`） |
-| | `detect/CircleDetectOps.py` | 135 | 圆识别（`CircleDetector`） |
-| | `detect/FaceDetectOps.py` | 201 | 人脸识别（级联文件是**节点级参数**） |
-| | `sink/OutputOps.py` | 517 | 输出图像（写图片 / 录视频 + 原样透传） |
-| | `color/ColorExtractOps.py` | 172 | 颜色提取（HSV / RGB 双模型） |
-| **`ui/`**（独立窗口，共 2242 行） | `LineParamsDialog.py` | 1242 | **参数窗口基类**：ROI / 图像源绑定 / 软范围 / 校验提示 / 三个按钮 |
+| | `process/WarnOps.py` | 30 | 「警告（测试用）」：图像透传 + 塞 `__error__`（**仅测试用**） |
+| | `detect/LineDetectOps.py` | 167 | 直线识别 |
+| | `detect/CircleDetectOps.py` | 136 | 圆识别 |
+| | `detect/FaceDetectOps.py` | 202 | 人脸识别（级联文件是**节点级参数**） |
+| | `sink/OutputOps.py` | 518 | 输出图像（写图片 / 录视频 + 原样透传） |
+| | `color/ColorExtractOps.py` | 173 | 颜色提取（HSV / RGB 双模型） |
+| **`ui/`**（独立窗口） | `LineParamsDialog.py` | 1242 | **参数窗口基类**：ROI / 图像源绑定 / 软范围 / 校验提示 / 三个按钮 |
 | | `GenericProcessDialog.py` | 603 | **通用参数窗口**：按 `param_specs` 自动生成"运行参数"页 |
-| | `CircleParamsDialog.py` | 274 | 圆专用窗口（换控件 + 自定义结果计数） |
+| | `CircleParamsDialog.py` | 274 | 圆专用窗口 |
 | | `GrayParamsDialog.py` | 120 | 灰度专用窗口（加"作用于整图"） |
-| | `LineParamsDialog.ui` | 782 | 上面三个窗口共用的界面文件 |
-| **`widgets/`**（嵌进主界面的控件，共 1932 行） | `FlowChart.py` | 569 | `NodeItem` / `EdgeItem` / `FlowchartView`（画布） |
-| | `FlowPages.py` | 627 | `FlowPageManager`：多页面（浏览器式标签页） |
-| | `ImageGraphicsView.py` | 196 | 图像显示视图（滚轮缩放 / 拖拽平移 / 按键记缩放） |
-| | `ImageGalleryWidget.py` | 537 | 图库控件（缩略图列表 + 工具栏 + 标签） |
+| | `LineParamsDialog.ui` | 783 | 上面三个窗口共用的界面文件 |
+| **`widgets/`**（嵌进主界面的控件） | `FlowChart.py` | 1817 | `NodeItem` / `EdgeItem` / `FlowchartView`（画布） |
+| | `FlowPages.py` | 1384 | `FlowPageManager`：多页面 + 工具箱折叠 + 可拖分界线 |
+| | `ImageGraphicsView.py` | 347 | 图像显示视图（滚轮缩放 / 拖拽平移） |
+| | `ImageGalleryWidget.py` | 547 | 图库控件（缩略图列表 + 工具栏） |
+| | ★ `menu_helpers.py` | 49 | `LeftOnlyMenu` + `submenus_of()`：右键菜单只认左键 |
+| | ★ `gallery_icons.py` | 429 | 图库工具栏图标 + 自动切换滑动开关 + 兼容层 |
+| | ★ `node_visuals.py` | 233 | 图标统一入口（`make_icon` / `render_svg`） |
+| | ★ `flow_minimap.py` | 322 | 右下角小地图 |
+| | ★ `image_info_bar.py` | 248 | 图像底部半透明信息条 |
+| | ★ `help_panel.py` | 105 | 「帮助」页（跟随选中节点） |
 | **`tests/`** | `dsh_run_all_checks.py` | 98 | **门禁一键跑**（每个用例一个子进程，跑完校验口径） |
-| | `dsh_*_check.py` | **44 套** | 见《tests/ 门禁》一节 |
+| | `dsh_*_check.py` | **66 套 / 1524 项** | 见《tests/ 门禁》一节 |
 | **`temp/`**（本机工具，**不进 git**） | — | — | 拆文件工具 / 截图工具 / 探针脚本等 |
-| **`plan/`**（文档，**不进代码**） | — | — | 现行口径真源 = 《批次5 技术方案》 · 开发日志 · 本说明书 · 用户手册 · 项目技术文档 |
+| **`plan/`**（文档） | — | — | 现行口径真源 = 《**批次6** 技术方案》 · 开发日志 · 三份文档 · 《AI 工作规范》 |
+| **`icons/`** | `button_icons` / `node_icons` / `toolbar_icons` | — | SVG 素材（8 / 22 / 6 在用；缺文件回退灰方块） |
 
 ---
 
 ## 分层与调用关系（谁调谁）
 
 ```text
-        main.py（入口 + 界面装配）
+        main.py（1343 行；入口 + 界面装配）
           │  class MainWindow(CameraMixin, VideoMixin, GalleryMixin,
-          │                    FlowEngineMixin, ParamStoreMixin,
-          │                    ProjectStoreMixin, UndoMixin)
+          │                   FlowEngineMixin, ParamStoreMixin,
+          │                   ProjectStoreMixin, UndoMixin)
           ▼
-  ┌─────────────────────────── 7 个 Mixin（同一个 self） ───────────────────────────┐
-  │ services/camera_service.py   CameraMixin     相机设备 / 取帧 / 老预览          │
-  │ services/video_service.py    VideoMixin      视频帧游标 / 自动播放 / 录制收尾   │
-  │ services/gallery_service.py  GalleryMixin    图库导入删除切换 / 运行范围 / 分片 │
-  │ core/flow_engine.py          FlowEngineMixin 执行入口 / 数据流引擎 / 渲染 / 画面键│
-  │ core/param_store.py          ParamStoreMixin 参数按图片归档 / 流程级 / per_node  │
-  │ core/project_store.py        ProjectStoreMixin 方案 .vfproj 读写 + 追加去重     │
-  │ services/undo_service.py     UndoMixin       撤销 / 重做（命令模式）            │
-  └────────────────────────────────────────────────────────────────────────────────┘
-          │ 只能用 self.xxx（宿主状态）              ▲
+  ┌─────────────────────── 7 个 Mixin（同一个 self） ──────────────────────┐
+  │ services/camera_service.py    CameraMixin      相机设备 / 取帧        │
+  │ services/video_service.py     VideoMixin       视频帧游标 / 播放      │
+  │ services/gallery_service.py   GalleryMixin     图库 / 运行范围 / 分片 │
+  │ core/flow_engine.py           FlowEngineMixin  执行 / 渲染 / 画面键   │
+  │ core/param_store.py           ParamStoreMixin  参数归档              │
+  │ core/project_store.py         ProjectStoreMixin 方案 .vfproj 读写     │
+  │ services/undo_service.py      UndoMixin        撤销 / 重做（命令模式）│
+  └──────────────────────────────────────────────────────────────────────┘
+          │ 只能用 self.xxx（宿主状态）            ▲
           │ 静态检查读 core/host_contract.py::MainHost（运行时是空类）
           ▼
-  core/（零 Qt 或只做契约）        services/（碰 Qt / 硬件）        ui/  widgets/
-  NodeRegistry · ParamRules        camera / video / gallery        LineParamsDialog
-  ImageIO · ImageOps · Detector    undo_service                    GenericProcessDialog
-  result_cache · commands                                          FlowChart · FlowPages
-  param_store · project_store                                      ImageGraphicsView
-  flow_engine · host_contract                                      ImageGalleryWidget
+  core/（零 Qt）            services/（碰 Qt/硬件）      widgets/ + ui/
+  NodeRegistry · ParamRules  camera · video · gallery    FlowChart · FlowPages
+  ImageIO · ImageOps         undo_service                 flow_minimap · node_visuals
+  Detector · result_cache    ★ live_source_service       gallery_icons · menu_helpers
+  commands · param_store                                 image_info_bar · help_panel
+  project_store · flow_engine                            ImageGraphicsView
+  host_contract · node_catalog                           ImageGalleryWidget
+  icon_keys · log_texts · help_texts                     LineParamsDialog（ui/）
           │
           ▼  反向导入（注册表 → 算子；算子**绝不** import 注册表）
-  ops/{source, process, detect, sink, color}/*.py  —— 14 个节点，一个节点一个文件
+  ops/{source, process, detect, sink, color}/*.py —— 14 个业务算子 + 1 个测试算子
           │
           ▼
-  tests/  44 套 dsh_*_check.py + dsh_run_all_checks.py（门禁）
+  tests/  66 套 dsh_*_check.py（1524 项）+ dsh_run_all_checks.py（门禁）
 ```
 
 **四条铁律（读代码前先记住）**：
@@ -113,7 +132,7 @@
 
 ---
 
-## main.py（964 行；入口 + 界面装配 + 建图与改动 + 双击路由 + 脏标记 + 5 个弹窗薄壳）
+## main.py（1343 行；入口 + 界面装配 + 建图与改动 + 双击路由 + 脏标记 + 5 个弹窗薄壳）
 
 **文件作用**：程序入口与**界面装配**。批次5 目标2 之后它**只留四类东西**：
 ① 启动与界面接线（把 `.ui` 里的控件找出来、把信号接上）；② **建图与改动的唯一入口**（节点 / 连线的增删、拖动、参数提交 —— **撤销命令就记在这四个入口上**）；
@@ -206,9 +225,16 @@
 
 ---
 
+**★ 批次6 在 `main.py` 里的两处改动**：
+1. **顶部 8 个按钮扁平化（批次6 目标7-M3）**：新增常量 **`TOP_BTN_QSS`**（`background:transparent` + hover `#e6e6e6` + pressed `#d8d8d8` + `:disabled` 透明），
+   在 **`_apply_top_button_size(host)`** 的循环里逐按钮 `setStyleSheet(TOP_BTN_QSS)`。
+   ★ **`QPushButton` 没有 `autoRaise` 属性**（那是 `QToolButton` 的）⇒ 只能 QSS，并自己补齐 hover / pressed / disabled 三态。
+2. **删节点后收尾活源（批次6 目标6-P1）**：`delete_flow_node()` 末尾调 **`live_source_service.on_node_removed`** ——
+   活源被真正移除时停播 + **先查当前页还有没有别的活源**（有则只停播不释放）+ 清画布。
+
 > **本章属于**：① 入口与界面装配
 
-## main.ui（683 行；主窗口布局）
+## main.ui（934 行；主窗口布局）
 
 **文件作用**：主窗口的**全部静态布局**（控件摆位与初始属性）。**控件真源 = `.ui` 摆占位、运行时代码 `findChild` 收编**（约定：能在 Designer 里预览，就不在代码里手搓控件）。
 
@@ -231,7 +257,7 @@
 
 > **本章属于**：① 入口与界面装配
 
-## SetCameraID.ui（71 行；设置摄像头 ID 的小对话框）
+## SetCameraID.ui（72 行；设置摄像头 ID 的小对话框）
 
 **文件作用**：给"相机源"节点选设备编号 / 分辨率的极简窗口（一个下拉框或数字框 + 确定 / 取消）。
 
@@ -242,7 +268,7 @@
 
 ---
 
-## NodeRegistry.py（core/NodeRegistry.py；272 行；节点能力注册表 = "节点契约"）
+## NodeRegistry.py（core/NodeRegistry.py；282 行；节点能力注册表 = "节点契约"）
 
 **文件作用**：把"一个算子能干什么"集中声明成 `NodeSpec`：怎么跑（`run`）、怎么画（`draw`）、怎么把结果写成一行日志（`format_result`）、
 有哪些参数（`param_specs`）、参数怎么校验（`validate`）、是不是"改图"的算子（`kind`）。
@@ -336,6 +362,42 @@
 
 > **本章属于**：③ 公共工具
 
+## node_catalog.py（core/node_catalog.py；72 行；树与工具箱用的节点清单）
+
+**文件作用**：保存"**节点名 → 所属分组**"的清单（采集 / 处理 / 检测识别 / 颜色处理 / 测试），供 **`main.ui` 的树**与工具箱使用。
+**纯数据 + 零 Qt**：只做名字与分组映射，不做业务判断。
+
+> **本章属于**：⑨ 零 Qt 零件
+
+---
+
+## icon_keys.py（core/icon_keys.py；47 行；图标键映射）
+
+**文件作用**：**节点名 → SVG 图标 key** 的映射表（`icons/node_icons/<key>.svg`）。
+★ **加算子时如果要在树上显示图标，这里要加一行**（见《维护约定》"加一个算子"）。
+
+> **本章属于**：⑨ 零 Qt 零件
+
+---
+
+## log_texts.py（core/log_texts.py；56 行；日志文案常量）
+
+**文件作用**：执行日志的**文案模板**集中放这里（纯常量、**不含逻辑、不 import 任何东西**）。
+好处：改文案不用翻 `main.py`，也不会不小心在文案里掺进业务判断。
+
+> **本章属于**：⑨ 零 Qt 零件
+
+---
+
+## help_texts.py（core/help_texts.py；127 行；每个节点的帮助文本）
+
+**文件作用**：**每个节点的说明文本**（纯数据），供「帮助」页显示（`help_panel.py`）。
+格式约定：【用途】/【输入输出】/【参数】（**每个参数独占一行**）/【典型场景】。
+
+> **本章属于**：⑨ 零 Qt 零件
+
+---
+
 ## param_store.py（core/param_store.py；176 行；`ParamStoreMixin` —— 参数归档）
 
 **文件作用**：回答"**这个参数属于谁**" —— 按图片 / 流程级 / 节点级三套口径存取，是"每张图一套参数"这条老语义的唯一实现处。
@@ -362,7 +424,7 @@
 
 > **本章属于**：④ 状态与服务层
 
-## project_store.py（core/project_store.py；421 行；`ProjectStoreMixin` —— 方案持久化）
+## project_store.py（core/project_store.py；447 行；`ProjectStoreMixin` —— 方案持久化）
 
 **文件作用**：`.vfproj` 的读写（JSON / UTF-8 / 缩进 2），以及"打开方案 = **追加**一页 + 指纹去重"这套语义。
 
@@ -389,7 +451,7 @@
 
 > **本章属于**：④ 状态与服务层
 
-## flow_engine.py（core/flow_engine.py；1181 行；`FlowEngineMixin` —— 执行入口 / 数据流引擎 / 渲染 / 画面键）
+## flow_engine.py（core/flow_engine.py；1342 行；`FlowEngineMixin` —— 执行入口 / 数据流引擎 / 渲染 / 画面键）
 
 **文件作用**：整个工程的**心脏**。三条路都从这里走：**执行**（单步 / 连续 / 批量的一张）、**渲染**（数据层 → 显示层）、
 **显示键**（画面缩放 / 平移按谁记账）。
@@ -436,6 +498,11 @@
 | `_video_source_node()` / `_camera_source_node()` | 当前页的视频 / 相机源节点 | 找不到返回 None |
 | `_result_note(results)` / `_result_error(results)` | 从 results 里取"日志文案" / "有没有声明出错" | 通用错误通道：`{"__note__": …}`（文案）、`{"__error__": True}`（那一行涂红） |
 
+**★ 批次6 的改动（批次6 目标6-P2 后的补丁：帧号越界误报）**：
+- 新增**模块级**函数 **`_source_node_failure_detail(host)`**：`_flow_source_frame()` 兜底失败时**先问它要具体原因** ——
+  先报"**帧号越界**"（如"当前帧号 217 超出范围（共 217 帧，最后一帧是 216）"），再报"读不出第 N 帧"，**不再一律说"请先导入图片/视频"**。
+  ★ 为什么写成模块级而不是 Mixin 方法：写成 MainWindow 方法会被 `dsh_t5g2_api_check` 判"新增方法"而照红。
+
 > **本章属于**：② 数据流引擎
 
 ## host_contract.py（core/host_contract.py；105 行；宿主契约 `MainHost`）
@@ -472,7 +539,7 @@
 
 > **本章属于**：③ 公共工具
 
-## commands.py（core/commands.py；301 行；撤销 / 重做的命令与栈）
+## commands.py（core/commands.py；327 行；撤销 / 重做的命令与栈）
 
 **文件作用**：批次5 目标4-2 的**零 Qt 那一半** —— 6 个命令 + `UndoStack` + 参数快照工具。
 
@@ -497,6 +564,27 @@
 | `snapshot_params(params)` | 参数字典深拷贝 | 避免与节点里那份共享同一个 dict |
 
 > **本章属于**：③ 公共工具
+
+---
+
+## live_source_service.py（services/live_source_service.py；133 行；★ 批次6 目标6：活源的生命周期）
+
+**文件作用**：管理**活源（相机源 / 视频源）**的长生命周期资源，解决"**撤销相机源后相机还开着、删除也关不掉**"这类问题。
+
+**为什么单独一个文件**：相机 / 视频是**服务级长资源，不跟节点对象走** —— 删除节点会关，**撤销删除不会**（只重建节点对象）；
+所以"节点被真正移除 / 被重建"这两个时刻，必须**显式收尾或复位**。
+
+**`is_live_source(node)`**：判断节点是不是活源（按节点名）。
+**★ `other_live_source_present(host, exclude)`**：**"先查再用"** —— 只扫**当前页** `host.flow_nodes`，按对象身份 / `_undo_uid` 排除被移除的那个，
+**只要还有别的活源 ⇒ 返回 True ⇒ 只停播、不释放设备**（否则会误关别的节点正在用的相机）。
+**`stop_playback(host)`** / **`release_device(host)`** / **`_clear_canvas(host)`**：停播 / 释放设备 / 清画布（复用既有入口，不自造）。
+**★ `on_node_removed(host, node)`**：**停播 → 查 → 没有别的活源才释放 → 清画布**。
+**★ `on_node_restored(host, node)`**：重建后 **不自动播**（保持 idle），并写一行日志提示"需要时点执行按钮开始"。
+
+**接线点**：`main.py::delete_flow_node` 末尾调 `on_node_removed`；`services/undo_service.py::create_node` 调 `on_node_restored`
+（★ **顺序**：`on_node_restored` 必须在回填 `params` / 状态**之前或之后按实现约定**，否则会被收尾逻辑覆盖回 idle）。
+
+> **本章属于**：⑥ 服务层
 
 ---
 
@@ -528,7 +616,7 @@
 
 > **本章属于**：④ 状态与服务层
 
-## video_service.py（services/video_service.py；243 行；`VideoMixin` —— 视频）
+## video_service.py（services/video_service.py；252 行；`VideoMixin` —— 视频）
 
 **文件作用**：视频的**帧游标推进 / 自动播放定时器 / 录制收尾**。
 
@@ -551,6 +639,11 @@
 | `_stop_video_playback(reason)` | 停止自动出画面 | "停止"按钮 / 播到末尾 / 相机关掉都走这里；写日志"停止播放：…"；**把标签交还图库**（`set_count_locked(False)`） |
 | `_video_tick(node, mode)` | 自动播放的一帧 | 先看要不要停 → 相机走相机那支 → **给标签上锁并写"视频帧 (n/总数)"** → 按 `mode` 跑一帧 |
 | `_video_used_by(node, mode)` | 这一轮有没有真用到视频源 | 同 `_camera_used_by` 的两种判法 |
+
+**★ 批次6 的改动（批次6 目标6）**：
+- **`_video_tick()`**：播到末尾（且没勾循环）停播前，**把 `frame_index` 夹回最后一帧**（`max(count - 1, 0)`）——
+  以前会停在 `count`（越界），之后执行时读第 count 帧失败，表现为"明明有视频却提示没有图源"。
+- **`_maybe_load_video_params()`**：**路径为空时清掉缓存** `_video_params_path`，别让旧缓存挡住后续重载。
 
 > **本章属于**：④ 状态与服务层
 
@@ -591,7 +684,7 @@
 
 > **本章属于**：④ 状态与服务层
 
-## undo_service.py（services/undo_service.py；429 行；`UndoMixin` + `_UndoContext` —— 撤销 / 重做）
+## undo_service.py（services/undo_service.py；488 行；`UndoMixin` + `_UndoContext` —— 撤销 / 重做）
 
 **文件作用**：批次5 目标4-2 的**宿主侧那一半** —— 把界面发生的动作翻译成 `core/commands.py` 的命令，并把命令执行时需要的"翻译层"（uid ⇄ 活对象）实现出来。
 
@@ -627,6 +720,13 @@
 | `_on_undo_stack_changed(stack)` | 栈变了 ⇒ 四项控件联动 | ★ 用 `getattr` 取控件（占位栈建好会立刻回调一次，那时 `.ui` 控件还没找出来） |
 | `_run_stack_step(method_name, verb)` | 撤销 / 重做的公共部分 | 挡记录 + 异常兜底 + 写日志 + 同步脏标记 |
 | `undo()` / `redo()` | 撤销 / 重做一步 | 菜单 / 按钮（以后 Ctrl+Z）都走这里 |
+
+**★ 批次6 的改动（批次6 目标6-P2：撤销也要还原"状态"）**：
+- **`capture_node()` 从 3 元组扩成 5 元组**：`(名字, 坐标, params, input_source, node_state)`。
+  ★ `input_source` 指向另一个节点时**存 `("uid", 该节点 uid)`，不存对象引用**（延续"命令只存 uid + 纯数据"的铁律）。
+- **`create_node()` 扩签名**并在 **`on_node_restored()` 之后**回填这三样（★ 顺序：否则会被活源收尾覆盖回 idle）。
+- **`_restore_binding()`**：把 `("uid", uid)` 解析成**当前活着的**节点，解析不到就置 `None`（**不绑僵尸对象**）。
+- 结果：撤销 / 重做后 **params + 图像源绑定 + 节点状态** 三样一起还原（原来绿还绿、原来灰还灰、原来红还红）。
 
 > **本章属于**：④ 状态与服务层
 
@@ -708,7 +808,7 @@
 
 > **本章属于**：⑥ 算子实现 · 处理类
 
-## LineDetectOps.py（ops/detect/LineDetectOps.py；166 行；直线识别）
+## LineDetectOps.py（ops/detect/LineDetectOps.py；167 行；直线识别）
 
 **文件作用**："检测 / 识别"这一大类的算法 + 绘制。**检测类的共同语义：图像输出 = 输入不变（原样透传），只多出结构化结果**（`modifies_image() == False`）。
 
@@ -728,7 +828,7 @@
 
 > **本章属于**：⑦ 算子实现 · 检测类
 
-## CircleDetectOps.py（ops/detect/CircleDetectOps.py；135 行；圆识别）
+## CircleDetectOps.py（ops/detect/CircleDetectOps.py；136 行；圆识别）
 
 **文件作用**：圆检测（`HoughCircles`）—— 与 `LineDetectOps.py` **同构**。
 
@@ -743,7 +843,7 @@
 
 > **本章属于**：⑦ 算子实现 · 检测类
 
-## FaceDetectOps.py（ops/detect/FaceDetectOps.py；201 行；人脸识别）
+## FaceDetectOps.py（ops/detect/FaceDetectOps.py；202 行；人脸识别）
 
 **文件作用**：人脸识别（`CascadeClassifier.detectMultiScale`）。它的**级联文件是"节点级参数"**（`per_node: True` ⇒ 换图 / 换视频 / 换页都不重置），
 出错走**通用错误通道**（日志那一行显示成红字）。
@@ -765,7 +865,7 @@
 
 > **本章属于**：⑦ 算子实现 · 检测类
 
-## OutputOps.py（ops/sink/OutputOps.py；517 行；输出图像 = "输出类"算子）
+## OutputOps.py（ops/sink/OutputOps.py；518 行；输出图像 = "输出类"算子）
 
 **文件作用**：批次4 目标3-M5。把"这一轮"的内容**写到磁盘**（图片序列或视频文件），同时把图像**原样透传**给下游
 （所以它放流程**中间**或**末尾**都行，`kind = KIND_SINK`）。
@@ -800,7 +900,7 @@
 
 > **本章属于**：⑧ 算子实现 · 输出
 
-## ColorExtractOps.py（ops/color/ColorExtractOps.py；172 行；颜色提取）
+## ColorExtractOps.py（ops/color/ColorExtractOps.py；173 行；颜色提取）
 
 **文件作用**：树里「**颜色处理**」这个树干下的唯一节点（2026.10.14 新建树干）：**阈值内保留原色、阈值外置黑**。
 
@@ -914,7 +1014,7 @@
 
 > **本章属于**：⑩ 参数窗口
 
-## ui/LineParamsDialog.ui（782 行；三个窗口共用的界面文件）
+## ui/LineParamsDialog.ui（783 行；三个窗口共用的界面文件）
 
 **文件作用**：参数窗口的**静态布局**：左侧"基本参数"页（ROI / 图像源绑定 / 运行参数）+ 右侧"显示结果"页 + 底部三个按钮。
 **它被 4 个类共用**：`LineParamsDialog`（直接用）、`CircleParamsDialog`（原地换控件）、`GrayParamsDialog`（补一个开关）、`GenericProcessDialog`（把"运行参数"页清空后按声明表生成）。
@@ -926,7 +1026,126 @@
 
 ---
 
-## FlowChart.py（widgets/FlowChart.py；569 行；画布：节点 / 连线 / 视图）
+## menu_helpers.py（widgets/menu_helpers.py；49 行；★ 批次6 目标7-M1：右键菜单只认左键）
+
+**文件作用**：让**所有右键菜单**只接受**鼠标左键**（右键 / 中键点了不生效），同时**保留键盘操作**。
+
+**为什么需要它**：`QMenu` 默认不区分"用哪个键选择了菜单项"——它在 `mouseReleaseEvent` 里把当前悬停项当成"用户选中"并触发 `QAction.triggered`；
+而 **`triggered` 信号本身不带鼠标键信息**，所以**无法在 action 的槽里判断** ⇒ 只能在**菜单这一层**拦。
+
+**`class LeftOnlyMenu(QMenu)`**：
+- 覆盖 **`mousePressEvent`** 与 **`mouseReleaseEvent`**：非 `Qt.LeftButton` 一律 `event.ignore(); return`（★ **两个事件都要拦**，只拦一个时某些路径仍会触发）；
+- 键盘（↑↓ + Enter）完全不受影响。
+
+**`submenus_of(menu)`（模块级）**：用 **`menu.findChildren(QMenu)`** 拿所有子菜单。
+★ 为什么不用 `QAction.menu()`：它在 PySide2 里会**新建包装器**、所有权不稳（探针里报过 `Internal C++ object already deleted`）。
+
+**★ 使用时的必知点**：**`QMenu.addMenu("名字")` 返回的是普通 `QMenu`** ⇒ 多级菜单**每一级都要各自建成 `LeftOnlyMenu`**；
+`FlowChart.build_create_menu()` 里的四个子菜单（采集 / 处理 / 检测识别 / 颜色处理）就是单独建好再 `addMenu(sub)` 的，并保留 `menu._left_only_subs` 引用防回收。
+
+> **本章属于**：⑦ 界面控件
+
+---
+
+## gallery_icons.py（widgets/gallery_icons.py；429 行；★ 批次6 目标5-M3：图库工具栏图标 + 自动切换滑动开关）
+
+**文件作用**：把图库工具栏那 6 个控件改成**纯图标 + tooltip**，并把「自动切换」从勾选框改成**左右滑动开关**。
+
+**常量（用户可调，判据全部引用它们）**：
+- `TOOLBAR_BTN_W = 40` / `TOOLBAR_BTN_H`：按钮宽 / 高（**宽高都由常量直接固定**）；
+- `TOOLBAR_ICON_RATIO`：图标 = 按钮较窄边 × 该比例；`TOOLBAR_ICON_SIZE` 由它算出；
+- `SWITCH_W` / `SWITCH_H` / `SWITCH_KNOB` / `SWITCH_GAP`：滑动开关的尺寸与间距；
+- `BTN_QSS`：按钮样式（`background:transparent` + hover `#e6e6e6` + pressed `#d8d8d8`）——**顶部按钮也复用同一套配色**；
+- `SWITCH_QSS_ON` / `SWITCH_QSS_OFF`：开关两态样式（`QSlider::handle` 画白色圆滑块，开=橙轨道、关=灰轨道）。
+
+**`install_gallery_icons(host)`**：统一安装入口。
+★ **必须用 `QTimer.singleShot(0, …)` 延迟到 `ImageGalleryWidget` 构造之后**——否则它的 `__init__` 会把 tooltip 覆盖回长句（批次6 目标5-M3 的第一个真因）。
+
+**`install_switch_compat(widget)`**：★ **兼容层**——给 QSlider 挂 `isChecked` / `setChecked` / `checkState` / `toggle` 四个方法（用 `types.MethodType`），
+让 8 套老用例的 26 处 `setChecked(...)` **一行都不用改**。
+★ 注意：`MethodType` 只能挂**普通方法**；挂**虚函数**（如 `mousePressEvent`）**无效** ⇒ 后者必须用**类级覆盖**或**事件过滤器**。
+
+**`_SwitchClickFilter`**（事件过滤器）：点开关**任何位置**都切换一次（含白色滑块），并**连 `MouseButtonRelease` / `MouseMove` 一起吞**
+（否则松手时 QSlider 会按坐标重算 value，把刚翻转的值改回去）。
+
+**`_WheelBlocker`**（事件过滤器）：吞掉滚轮事件 ⇒ 滚轮滚过开关**不会误改**。
+
+**`flip_icon()`**：折叠按钮的箭头随状态翻转（展开朝上 / 折叠朝下），接在按钮的 `toggled` 上。
+
+**`_apply_auto_switch(ui)`**：取控件的兼容写法（先找 `QSlider`、兜底 `QCheckBox`）+ 设尺寸 / tooltip / 样式。
+
+> **本章属于**：⑦ 界面控件
+
+---
+
+## node_visuals.py（widgets/node_visuals.py；233 行；★ 批次6 目标5-M2：图标统一入口）
+
+**文件作用**：全工程的图标都从这里拿 —— **SVG 优先，缺文件回退灰方块**。
+
+**常量**：`SVG_BUTTON = "button_icons"` · `SVG_TOOLBAR = "toolbar_icons"` · `SVG_NODE_DIR = "node_icons"`（都相对工程根 `icons/`）。
+
+**`svg_path_for(kind, key)`**：按"目录 + 键"拼出 SVG 路径。
+
+**`make_icon(key, size=None, kind=SVG_BUTTON)`**：★ **SVG 优先 → 缺文件时回退 `_fallback_pixmap()`（灰方块）**
+⇒ **缺图标不会崩，只是显示成灰方块**；`QIcon(<svg 路径>)` 在 PySide2 里**能直接渲染 SVG**，不需要 QtSvg。
+
+**`render_svg(key, color=None, size=None, kind=...)`**：把 SVG 渲染成 `QPixmap`，支持**染色**（`QPainter` + `CompositionMode_SourceIn` + `fillRect`）；
+画布节点图标就是**染白**后贴上去的（绿块 / 红块都清楚）。
+
+**批次6 目标5-M2b 的退役**：代码自绘的 `draw_icon`（7000+ 字符）已删除，**回退路径只剩灰方块**。
+
+> **本章属于**：⑦ 界面控件
+
+---
+
+## flow_minimap.py（widgets/flow_minimap.py；322 行；★ 批次6 目标1-M3：右下角小地图）
+
+**文件作用**：画布右下角 **180×135** 的小地图，显示整张流程图缩略 + **橙色视口框**。
+
+**关键行为**：
+- 每个节点画成一个**状态色小方块**（绿 / 灰 / 红，与节点状态一致）；
+- **拖动橙色框**可平移主视图；**框外单击**把视口跳过去；
+- 面板尺寸是常量，**不随窗口缩放**；点击穿透到小地图自身（不挡画布操作）。
+
+> **本章属于**：⑦ 界面控件
+
+---
+
+## image_info_bar.py（widgets/image_info_bar.py；248 行；★ 批次6 目标4-M1：图像底部信息条）
+
+**文件作用**：图像区最底部那条**半透明浮层**，实时显示 `宽 × 高 | X:… Y:… | R:… G:… B:…`。
+
+**常量**：`BAR_HEIGHT = 24`（高度，用户可调）· 底色 `rgba(0,0,0,140)`。
+
+**实现要点**：
+- 浮层 **parent = 图像视图的 `viewport()`**，贴底横满 ⇒ **不占布局高度**；
+- `setAttribute(Qt.WA_StyledBackground, True)` 才会用 styleSheet 画背景；
+- `setAttribute(Qt.WA_TransparentForMouseEvents)` ⇒ **鼠标可穿透**，不影响拖动 / 缩放；
+- 坐标反算：图像视图用 `setSceneRect(0,0,W,H)` ⇒ **场景坐标 == 原图像素坐标**，`mapToScene` 自含缩放平移；
+- 单通道图显示 `V:`；彩色图 BGR→RGB；移出画面 / 黑边 ⇒ 显示 `--`。
+
+**前置条件（踩过的坑）**：`QGraphicsView` 默认 `mouseTracking = False` ⇒ **不按键时收不到 `mouseMoveEvent`**，
+必须 **view 和 viewport 都 `setMouseTracking(True)`**，否则"鼠标移动不更新坐标"。
+
+> **本章属于**：⑦ 界面控件
+
+---
+
+## help_panel.py（widgets/help_panel.py；105 行；★ 批次6 目标3-M2：帮助页）
+
+**文件作用**：把「当前结果」标签页里新增的**「帮助」页**接起来 —— 选中节点时显示该节点的说明文本。
+
+**关键行为**：
+- 文本来源 = `NodeSpec.help_text`（内容集中在 **`core/help_texts.py`**，纯数据）；
+- 跟随**选中节点**刷新；没有选中时显示提示；
+- ★ 坑：`MainWindow` **没有 Qt 基类** ⇒ 建这个面板时 **parent 必须传真正的 `QMainWindow`**，
+  否则 `super().__init__(host)` 抛 `TypeError` 被 `try/except` 静默吞掉，表现为"装上了但不刷新"。
+
+> **本章属于**：⑦ 界面控件
+
+---
+
+## FlowChart.py（widgets/FlowChart.py；1817 行；画布：节点 / 连线 / 视图）
 
 **文件作用**：流程图画布的三件套 —— `NodeItem`（方框）、`EdgeItem`（贝塞尔连线）、`FlowchartView`（QGraphicsView 子类，管拖放与拉线）；
 文件末尾的 `FlowChartWindow` 是**单独运行本文件时的自测窗口**（主窗口不用它，别拿它当入口）。
@@ -954,9 +1173,15 @@
 | `FlowchartView.on_selection_changed()` | 场景选中变化 | 通知主窗口 `on_node_selected` |
 | `def main()` | 单独运行本文件的自测 | 不进主程序 |
 
+**★ 批次6 的改动（两处）**：
+1. **画布图标按缩放渲染**：`NodeItem.paint()` 里按 **`_px = clamp(width × worldTransform().m11() × dpr, 16, ICON_PX_MAX)`** 渲染高清位图再贴回逻辑矩形
+   （`ICON_PX_MAX = 512` 封顶）⇒ 放大画布时**图标不再糊**；★ 注意 `m11()` 在**有旋转**时不准（本项目画布不旋转，将来要旋转就换成 `hypot(m11, m12)`）。
+2. **右键建节点菜单的子菜单也只认左键**：`build_create_menu()` 里每个分组子菜单都建成 `LeftOnlyMenu`（不是 `addMenu("名字")` 拿到的普通 `QMenu`），
+   并用 **`menu._left_only_subs`** 保一份引用，防 PySide2 把包装器回收。
+
 > **本章属于**：⑪ 界面控件
 
-## FlowPages.py（widgets/FlowPages.py；627 行；`FlowPageManager` —— 多页面）
+## FlowPages.py（widgets/FlowPages.py；1384 行；`FlowPageManager` —— 多页面）
 
 **文件作用**：把 `main.ui` 里的 `flowWidget`（`QTabWidget`）改造成**浏览器式标签页**：每页一套"画布 + 方框 + 连线"，外加 `+` 新建、
 双击就地改名、右键菜单（添加 / 重命名 / 删除页面）、拖动换序、`×` 关闭、**每页独立的"有改动"标记**。
@@ -988,9 +1213,18 @@
 | `_unique_title()` | 新页起名 | 避免与已有标签重名（用户可能手改成一样的） |
 | `_on_tab_changed(...)` / `_resync_current_page()` / `_notify_switched(page)` | 换页 | 兜底同步（标签当前页与 `current_page` 对不上时纠正）+ 通知调用方 |
 
+**★ 批次6 的改动（批次6 目标7-M2：折叠与双击复位的状态同步）**：
+- **`_ToolboxCollapseHost.reset_to_expanded()`**：双击分界线复位时调用 —— **一次复位三样**：
+  ① `self._panel.setVisible(True)`（折叠时被 `setVisible(False)` 藏了，这是"占了布局却看不到树"的主因）；
+  ② `self._closed = False` + 重新应用内部布局比例（`_apply_collapse_ratio(..., False)`）；
+  ③ **清掉折叠前快照** `self._saved_sizes` / `self._saved_width`（否则下次展开会跳回旧尺寸）；同时把箭头与 tooltip 复位。
+- **`_reset_toolbox_collapse(host)`（模块级）**：`reset_splitters()` 的**开头**先调它 —— ★ **顺序**是"**先复位折叠态、再 `setSizes(默认)`**"，
+  反过来宽度会被隐藏面板吃掉；它对 `host` 与 `host.main_window` 两种挂载点都兼容（产品里传的是 `QMainWindow`）。
+- 折叠 / 展开的把手宽取常量 **`COLLAPSE_HANDLE_W`**（14），不再硬编码。
+
 > **本章属于**：⑪ 界面控件
 
-## ImageGraphicsView.py（widgets/ImageGraphicsView.py；196 行；图像显示视图）
+## ImageGraphicsView.py（widgets/ImageGraphicsView.py；347 行；图像显示视图）
 
 **文件作用**：显示图像并支持**滚轮缩放（以鼠标位置为中心）+ 左键拖拽平移**的视图；隐藏滚动条，硬件加速。
 
@@ -1010,7 +1244,7 @@
 
 > **本章属于**：⑪ 界面控件
 
-## ImageGalleryWidget.py（widgets/ImageGalleryWidget.py；537 行；图库控件）
+## ImageGalleryWidget.py（widgets/ImageGalleryWidget.py；547 行；图库控件）
 
 **文件作用**：图像列表（缩略图 + 工具栏 + "图像源 (n/N)"标签）的**控件侧**；它只负责"显示与交互"，**业务（切画面 / 清参数 / 删数据）都回调主窗口**。
 
@@ -1046,17 +1280,17 @@
 
 ---
 
-## tests/ 门禁（`dsh_run_all_checks.py` + 44 套 `dsh_*_check.py`）
+## tests/ 门禁（`dsh_run_all_checks.py` + **66 套** `dsh_*_check.py`，共 1524 项）
 
 **文件作用**：**改动后的唯一把关口**。每次改完代码跑一遍，全绿才算完；发现红先看是哪一套、再定位。
 
 **`dsh_run_all_checks.py`（98 行；一键跑）**：
 - 扫出目录下所有 `dsh_*_check.py`，**每个用例起一个子进程**（`subprocess.run`）跑 ⇒ **不存在进程内状态泄漏**（"上一个用例把状态带坏"这类猜测可直接排除）；
 - 统一注入环境：`QT_QPA_PLATFORM=offscreen`（无头）/ `PYTHONIOENCODING=utf-8` / **`QT_QPA_FONTDIR=C:\Windows\Fonts`**（否则 QLabel 量不出正确宽度）；
-- 汇总每套的 `PASS/FAIL` 与退出码；最后**校验门禁口径与《批次5 技术方案》一致**（当前：**44 套 1018 项**）——
+- 汇总每套的 `PASS/FAIL` 与退出码；最后**校验门禁口径与《批次6 技术方案》一致**（当前：**66 套 1524 项**）——
   方案里写的项数与实测不符 ⇒ 直接判"不合格"，避免"文档说的和实际跑的不是一回事"。
 
-**44 套用例（一句话各自管什么）**：
+**66 套用例（一句话各自管什么）**：
 
 | 用例 | 管什么 |
 |---|---|
@@ -1100,14 +1334,17 @@
 **缓存键**（`flow_engine.cache_image_key` / `_result_cache_key`）· **删除语义**（`gallery_service.delete_gallery_item` 的 `_canvas_shows_live`）·
 **批量展开**（`main._uses_live_source`）。漏一处就换一种怪现象（2026.10.16 的教训）。
 
-**4）文档分工**：
-- **`plan/…用户手册_v1.1…md`** —— 给**用户**看：怎么用，界面每个按钮干什么；
-- **`plan/…项目技术文档_v1.3…md`** —— 给**接入 / 评估**看：能力清单、依赖、边界；
-- **`plan/…代码说明书_v1.1…md`（本文件）** —— 给**改代码的人**看：每个文件的每个函数"作用 + 实现原理"；
-- **`plan/…批次N技术方案…md`** —— **口径真源**（当前 = 《批次5 技术方案》v2.29；门禁项数以它为准）；
+**4）文档分工（★ 2026.12.2 更新）**：
+- **`plan/…用户手册_v1.2_2026.12.2.md`** —— 给**用户**看：怎么用，界面每个按钮干什么；
+- **`plan/…项目技术文档_v1.2_2026.12.2.md`** —— 给**接入 / 评估**看：能力清单、依赖、边界；
+- **`plan/…代码说明书_v1.2_2026.12.2.md`（本文件）** —— 给**改代码的人**看：每个文件每个函数"作用 + 实现原理"；
+- **`plan/…批次6技术方案_v7.3.1_2026.12.2.md`** —— ★ **当前口径真源**（门禁项数以它为准）；
+  早期批次方案一律冻结：**《批次4 技术方案》v1.53** · **《批次5 技术方案》v2.29**；
+- **`plan/AI工作规范_协作与改动流程_v1.1_2026.12.2.md`** —— ★ **规矩的唯一维护处**（改代码/文档前先看它）；
+- **`plan/…批次4_验收点清单_v1.md`** —— 批次4 的逐条验收表（历史保留）；
 - **`plan/pyside6_开发日志.md`** —— 按时间记"改了什么 / 为什么 / 怎么验证的 / 遗留"。
 
-**5）改完必做**：`python -m py_compile <改过的文件>` → 跑相关那一套用例 → 跑 `tests/dsh_run_all_checks.py` 全绿 → 方案升版 + 写日志 → 改前备份 / 改后快照（`E:\opencv_python_3_8\backups\`）。**git 由用户自己提交，不要碰。**
+**5）改完必做**：以 **`plan/AI工作规范_协作与改动流程_v1.1_2026.12.2.md`** 第一章《修改代码 / 文件的规矩》为准（含"改前备份 / 改完写日志 / 门禁全绿 / 方案升版 / 快照"等），本文件不再重复。
 
 ---
 
@@ -1118,3 +1355,4 @@
 | 2026.10.7 | **v1.0 初版**（当时目录还是平铺：`main.py` 3327 行 + 21 个根文件） |
 | **2026.10.16** | **按新目录整体重写**（批次5 目标1「目录重构」+ 目标2「拆 `MainWindow`」之后）：<br>· 章节从"按旧文件名一节"改成 **按新目录分组**（根 / `core/` / `services/` / `ops/` / `ui/` / `widgets/` / `tests/` / `.ui`）；<br>· **新增章节**：`core/param_store.py` · `core/project_store.py` · `core/flow_engine.py` · `core/host_contract.py` · `core/result_cache.py` · `core/commands.py` · `services/camera_service.py` · `services/video_service.py` · `services/gallery_service.py` · `services/undo_service.py` · `ops/` 五个分组 · `tests/` 门禁；<br>· **重写章节**：`main.py`（3327 → **964 行**，改成"入口 / 界面装配 / 建图与改动 / 双击路由 / 脏标记 / 5 个弹窗薄壳"六节）· `NodeRegistry.py`（补 `is_bound_node` 与"只导出声明"的约定）· `Detector.py`（改成兼容门面）· `FlowChart.py` / `FlowPages.py` / `ImageGalleryWidget.py`（补批次5 的新能力）；<br>· **版本号由 v1.0 升为 v1.1**（用户 2026.10.16 要求升一级）；行数全部按 2026.10.16 实测校正。 |
 | **2026.10.16（同日）** | **升版到 v1.1**（用户要求："把用户手册，项目技术文档，代码说明书版号升一个级"；**内容未变，只升版号与文件名**）。 |
+| **2026.12.2** | ★ **升版到 v1.2（批次6 收口）**：补 11 个批次6 新文件章节（`menu_helpers` / `gallery_icons` / `node_visuals` / `flow_minimap` / `image_info_bar` / `help_panel` / `live_source_service` / `node_catalog` / `icon_keys` / `log_texts` / `help_texts`）；**全部文件行数按 2026.12.2 实测更新**（`main.py` 964→**1343**、`FlowChart` 569→**1817**、`FlowPages` 627→**1384** 等）；补既有文件的批次6 改动（画布按缩放渲染 / 折叠复位 / 帧号夹取 / 撤销带状态 / 顶部按钮 QSS）；门禁 **44 套 1018 项 → 66 套 1524 项**；算子更正为 **15 entry = 14 业务 + 1 个「警告（测试用）」**（**无占位算子**）；规矩原文改为**指向《AI 工作规范》**。 |

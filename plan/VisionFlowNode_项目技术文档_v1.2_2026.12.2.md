@@ -1,13 +1,10 @@
 # VisionFlowNode 项目技术文档
 
-## 修改代码 / 文件的规矩（用户 2026.10.7 定，**必须遵守**）
+## 修改代码 / 文件的规矩
 
-1. **改代码前先备份代码** —— 把要改的代码文件复制到 `E:\opencv_python_3_8\backups\_backup_VisionFlowNoed_before_<说明>\`。
-2. **改技术文档前先备份该技术文档** —— 把这份文档本身复制到 `E:\opencv_python_3_8\backups\`；改完再把新版存一份带版本号的快照。
-3. **改完写开发日志** —— 写进 **《VisionFlowNode 开发日志》（Markdown 版：`plan\pyside6_开发日志.md`）**。**以后只用 markdown 版日志**；`pyside6.txt` 作为历史记录**保留不变、不再改动**。
-4. **这三份文件在批次1~4 全部完成之前不要动**：《VisionFlowNode 代码说明书》《VisionFlowNode 项目技术文档》《VisionFlowNode 用户手册》 —— **只有用户明确要求时才修改**。用户说"**更新技术文档**"时，**默认只更新《批次4 技术方案》这一份**。
-   （**2026.10.13 用户补充**：批次5 的规划**先写在本档与《批次4 技术方案》里各一节「批次5 规划」**；**《批次5 技术文档》暂不单独建**，等内容多了、用户下指令时再单独成文。）
-5. **做批次4 的目标4 / 目标5 时** —— **优先查阅并依据《批次4 技术方案》**，以它为主；**本文档只作为参考**。
+> ★ **本文件不再重复规矩原文**（2026.12.2 用户要求）：规矩**统一维护在** **`plan\AI工作规范_协作与改动流程_v1.1_2026.12.2.md`**，**以该文件为最新口径**。
+> 该文件包括：《修改代码 / 文件的规矩》8 条（原文保留）· **何时用子代理 / 何时不用** · **给子代理的命令怎么写** · **子代理回传清单** · **输出形式** · **备份目录规范（5 个桶 + 两个冻结区 + 产出路径）** · **现行口径速查** · **十条真实教训**。
+> ★ 做哪一批就只以那一批的方案为主（早期批次方案一律冻结，只作历史参考）。
 
 ---
 
@@ -22,9 +19,14 @@
 > | **本文档** | 所有人 | 架构、机制、设计取舍、进度、验证体系、路线图 |
 > | **《批次4 技术方案》** `VisionFlowNode_批次4技术方案_v1.53_2026.10.13.md` | 开发者 | 批次4 每个目标的**实现要点与验收清单**（本文档的下钻）；另有**《批次5 规划》一节** |
 > | **《批次4 验收点清单》** `批次4_验收点清单_v1.md` | 使用者 + 开发者 | **照着一层层点就能验收**（A 两层：功能级 30+ 条 + 14 个算子附表 + 已知范围外 + M4 文档改动清单） |
+> | **《批次5 技术方案》** `VisionFlowNode_批次5技术方案_v2.29_2026.10.16.md` | 开发者 | 批次5（重构：目录重构 / 拆 `MainWindow` / 执行批量化 / 缓存 LRU + 撤销重做 / 测试问题修复）的每目标实现要点与验收；**已冻结** |
+> | **《批次6 技术方案》** `VisionFlowNode_批次6技术方案_v7.3.1_2026.12.2.md` | 开发者 | 批次6（UI 大改，目标1~7）的每目标 / M 实现要点与验收；**当前活跃口径真源** |
+> | **《AI 工作规范》** `AI工作规范_协作与改动流程_v1.1_2026.12.2.md` | AI + 开发者 | ★ **规矩的唯一维护处**（8 条规矩原文 · 子代理规范 · 输出形式 · 备份目录规范 · 十条教训） |
 > | **《截图索引》** `backups\_ui_preview\截图索引.md` | 所有人 | **73 张界面截图台账**（在**工程外**，不上 GitHub）；证明哪条验收、由谁生成 |
 >
-> 版本：**v1.3**（2026.10.7 首次成文；2026.10.13 批次4 收口时升到 v1.2；**2026.10.16 按用户要求再升一级到 v1.3** —— 用户原话"把用户手册，项目技术文档，代码说明书版号升一个级，比如v1.0变成v1.1，v1.2变v1.3"；此前"批次5 打包前不动版号"的口径由本次要求取代，**文件名同步为 VisionFlowNode_项目技术文档_v1.3_2026.10.7.md**）。
+> 版本：**v1.2**（2026.12.2；★ **此前误升为 v1.3 / v1.4，经用户指正后回落到 v1.2**）。
+> 版本演进与回落说明：**v1.0**（2026.10.7 首次成文）→ **v1.1**（2026.10.7 加规矩段）→ **v1.2**（2026.10.13 批次4 收口全文校准）——★ **这是本档应有的版本**；2026.10.16 用户要求「三份文档各升一级」时，本文档被从 v1.2 升到 **v1.3**（用户原话"把用户手册，项目技术文档，代码说明书版号升一个级，比如v1.0变成v1.1，v1.2变v1.3"），2026.12.2 批次6 收口时又被升到 **v1.2**；★ **用户 2026.12.2 指正：本档应保持 v1.2**（另外两份当时才是 v1.1，本档不该比它们高出两档）⇒ **现回落为 v1.2**，文件名同步为 `VisionFlowNode_项目技术文档_v1.2_2026.12.2.md`。
+> ★ **2026.12.2 内容更新（版号 v1.2）**：把**批次6（UI 界面大改，目标1~7）**的架构与机制变化补进来（新增模块、SVG 图标体系、画布机制、右键菜单只认左键、活源生命周期、撤销带状态、图库工具栏、门禁 66 套 1524 项、目录与已知限制）；并做**全文通检**（§3.1 目录树化、§3.3 补 SVG 图标步、文档索引补批次5/6 方案与 AI 工作规范、旧目录树行数与文件清单更新）；★ **改完重新冻结**。
 > ★ **本文件已冻结**（2026.10.16，批次5 打包前）：**后续如需修改，必须由用户明确提出**（批次4 起的“三份文档冻结”约定）。
 
 >
@@ -67,23 +69,46 @@
 
 ## 三、架构总览
 
-### 3.1 分层
+### 3.1 项目目录树（2026.12.2 实测；行数均为实测）
 
 ```
-界面层   main.ui / SetCameraID.ui（留工程根） + ui\（LineParamsDialog.ui 随窗口同目录）
-         main.py(MainWindow) ── widgets\FlowPages(多页签) ── widgets\FlowChart(画布/节点/连线)
-                              ── widgets\ImageGraphicsView(显示) ── widgets\ImageGalleryWidget(图库+工具栏)
-                              ── 参数窗口：ui\GenericProcessDialog / LineParamsDialog / Circle / Gray
-引擎层   core\flow_engine.py（拓扑排序 · 图像源绑定 · ROI 继承 · 节点执行 · 渲染层合成 · 结果缓存 · 显示键）
-         core\param_store.py（参数归档）· core\project_store.py（方案读写）· core\commands.py（撤销/重做的命令与栈）· core\result_cache.py（结果缓存两池 LRU）
-服务层   services\（碰 Qt 与硬件）：camera_service · video_service · gallery_service · undo_service（撤销 / 重做，**第 7 个 Mixin**）
-契约层   core\NodeRegistry.py：NodeSpec（name/kind/run/draw/format_result/whole_image_param/param_specs）
-         core\host_contract.py：6+1 个 Mixin 共享的**宿主契约**（65 个名字，`if TYPE_CHECKING:` 里声明，**运行时是空类**）
-算子层   ops\process\ 6 个 · ops\color\ 1 个 · ops\source\ 3 个 · ops\sink\ 1 个 · ops\detect\ 3 个（直线识别 / 圆识别 / 人脸识别）   ← **一个节点一个文件**
-公共层   core\ParamRules.py(参数校验规则表) · core\ImageIO.py(图片读写：支持中文路径) · core\ImageOps.py(ROI 等通用图像操作)
-算法层   core\Detector.py：直线 / 圆（Hough）
+VisionFlowNoed/                    （= git 根；目录名少个 d）
+├── main.py                        1343 行 · 入口 + 界面装配 + 建图与改动 + 双击路由 + 脏标记 + 5 个弹窗出口薄壳（硬线 1400）
+├── main.ui                        933 行 · 主界面布局（QUiLoader 真源，必须留工程根）
+├── SetCameraID.ui                 相机编号对话框布局（同上）
+├── README.md / requirements.txt / LICENSE    工程说明 / 依赖清单 / MIT 许可（2026.12.2 新增）
+├── docs/images/                   README 用的界面截图（2026.12.2 新增）
+├── icons/                         SVG 素材：button_icons（8）/ node_icons（22）/ toolbar_icons（6）
+├── core/                          零 Qt：注册表 / 参数规则 / 图像读写与算子 / 契约 / 缓存 / 撤销命令 / 文案 / 3 个 Mixin
+├── services/                      碰 Qt 与硬件：相机 / 视频 / 图库 / 撤销栈 / 活源
+├── ops/                           14 个业务算子 + 1 个测试算子（一个节点一个文件，按树干分组）
+├── widgets/                       画布 / 多页 / 工具箱树 / 小地图 / 图标 / 图库工具栏 / 右键菜单 / 信息条 / 帮助页
+├── ui/                            参数窗口（+ 同名 .ui）
+├── tests/                         门禁：66 套 dsh_*_check.py + dsh_run_all_checks.py（进 git）
+├── temp/                          本机一次性脚本与工具（不进 git）
+├── image/                         测试图与测试视频
+├── plan/                          方案 / 开发日志 / 三份冻结文档 / AI 工作规范
+├── pyside6.txt                    开发日志原始记录（已冻结，不再改动）
+└── .dsh-meow/memory.db            跨会话记忆库（本机）
 ```
 
+**`ops/` 的子分组**（一个节点一个文件）：`source/` 图片源 · 视频源 · 相机源（3）· `sink/` 输出图像（1）· `process/` 灰度 · 取反 · 滤波 · 二值化 · 形态学 · 边缘提取 · 警告（测试用）（7）· `detect/` 直线识别 · 圆识别 · 人脸识别（3）· `color/` 颜色提取（1）。
+
+**调用关系（四层，单向依赖）**：
+
+```
+界面层   main.py(MainWindow) → widgets/*（画布 / 多页 / 图库 / 小地图 / 信息条 / 帮助页）→ ui/*（参数窗口）
+   ↓
+引擎层   core/flow_engine.py（拓扑排序 · 图像源绑定 · ROI 继承 · 执行 · 渲染合成 · 显示键）
+         core/param_store.py（参数归档）· core/project_store.py（方案读写）· core/commands.py（撤销命令与栈）
+   ↓
+服务层   services/*（相机 / 视频 / 图库 / 撤销 / 活源生命周期）—— 唯一碰 Qt 与硬件的一层
+   ↓
+契约层   core/NodeRegistry.py（NodeSpec 节点契约）· core/host_contract.py（Mixin 宿主契约，运行时是空类）
+算子层   ops/*（14 个业务算子 + 1 个测试算子）· core/Detector.py（Hough 直线 / 圆）· core/ImageOps.py · core/ImageIO.py
+```
+
+> 分层的目的：**算子只关心"给我图像和参数、还你图像和结果"**；界面、归档、缓存、撤销这些横切能力都在上面三层，加算子时不必碰。
 ### 3.2 节点契约（`NodeSpec`）与四类 kind
 
 | kind | 含义 | 改数据层图像？ | 现有算子 |
@@ -103,11 +128,38 @@
 2. 在同一文件里写 `*_SPECS` 声明（**参数表就是界面**——`GenericProcessDialog` 会照着自动生成"运行参数"页；`param_specs` 里还能声明 `visible_when` 行联动 / `slider_int` 进度条 / `per_node` 节点级参数）；
 3. 在 `NodeRegistry.py` 末尾的分类注册里被自动收编；需要的话在 `main.py` 的树里加一项（`main.ui`）；
 4. **如果这个算子有参数规则**（范围 / 奇偶 / 上下限互换这类），在 `ParamRules.py` 的规则表里登记一条 —— 窗口层与引擎层会各跑一遍同一张表。
+5. ★ **准备一幅 SVG 图标**：`icons/node_icons/<key>.svg`，`key` 在 `core/icon_keys.py` 里登记（批次6 起图标统一走 `make_icon()`：**SVG 优先、缺文件回退灰方块** ⇒ **缺图标不会崩，但会显示灰方块**）。若该 key 在 `icon_keys.py` 里还没有，就补一行映射。
 
 **不用写界面、不用改引擎**（除非引入新的参数控件类型或新的执行语义）。
 
+**到底要动哪几处（按当前代码现状实测）**：
+
+| 要动的 | 说明 |
+|---|---|
+| ✅ 新建一个节点文件（`ops/<分组>/` 下） | 算法 + `*_SPECS`（参数表就是界面） |
+| ✅ `core/NodeRegistry.py` | 在分类注册里收编（**不改它就不会出现在 `NODE_SPECS` 里**） |
+| ✅ **`main.ui`** | ★ **要动**：在树的对应树干下加一项（否则树上没有入口，只能靠右键菜单的"添加节点"） |
+| ✅ `core/icon_keys.py` + `icons/node_icons/<key>.svg` | 图标映射与新图标（缺了只是灰方块） |
+| ⬜ `main.py` | **一般不用动**（双击路由"专用优先、通用兜底"，新算子自动落到 `GenericProcessDialog`） |
+| ⬜ `core/ParamRules.py` | 只有该算子有参数规则时才加 |
+
 ---
 
+### 3.4 批次6（UI 大改）新增的模块与文件（2026.12.2 补记）
+
+| 文件 | 行数 | 管什么 |
+|---|---|---|
+| `widgets/menu_helpers.py` | 48 | ★ **`LeftOnlyMenu(QMenu)`** —— 右键菜单只接受鼠标左键（见 4.19） |
+| `widgets/gallery_icons.py` | 428 | **图库工具栏图标**（5 个 QToolButton 纯图标 + tooltip）+ **自动切换滑动开关** + `install_switch_compat` 兼容层 + `_SwitchClickFilter` / `_WheelBlocker` |
+| `widgets/node_visuals.py` | 232 | **图标统一入口**：`make_icon()`（SVG 优先 / 缺文件回退灰方块）· `render_svg()`（可染色）· `SVG_BUTTON` / `SVG_TOOLBAR` / `svg_path_for()` |
+| `widgets/flow_minimap.py` | 321 | **右下角小地图**（状态色方块 + 视口框，可拖动导航） |
+| `widgets/image_info_bar.py` | 247 | **图像区底部半透明信息条**（宽×高 / 坐标 / RGB；鼠标穿透） |
+| `widgets/help_panel.py` | 104 | **「帮助」页**（跟着选中节点显示 `NodeSpec.help_text`） |
+| `services/live_source_service.py` | 132 | ★ **活源生命周期**：`is_live_source` · `other_live_source_present`（**先查再用**）· `on_node_removed` · `on_node_restored`（见 4.20） |
+| `icons/`（三子目录） | — | `button_icons` 8 · `node_icons` 22 · `toolbar_icons` 6 |
+| 工程根 `README.md` / `requirements.txt` / `LICENSE` / `docs/images/` | — | GitHub 正式门面（2026.12.2 新增，MIT 许可） |
+
+★ 说明：`widgets/` 从批次5 的 4 个文件扩到 **9 个**；`services/` 加 **1 个**（活源）；**产品代码不增"MainWindow 方法"**（判据 `dsh_t5g2_api_check` 盯着这一条）。
 ## 四、核心机制（含"为什么这么设计"）
 
 ### 4.1 数据层与渲染层分离（引擎的第一原则）
@@ -309,6 +361,56 @@
 
 ---
 
+### 4.17 SVG 图标体系（批次6 目标5，2026.12.2 补记）
+
+★ **为什么要它**：批次6 之前图标是**代码用 QPainter 画**的（`draw_icon`），改一个图标要改代码、且缩放后糊。批次6 改成 **SVG 素材 + 统一入口**：
+
+- `make_icon(key, size)`：**SVG 优先**（★ 探针实测 `QIcon(<svg>)` 在 PySide2 可直接渲染，**不需要 QtSvg**）→ **缺文件回退灰方块**（`_fallback_pixmap`），不会崩。
+- `render_svg(key, color, size)`：**可染色**（`QPainter` + `CompositionMode_SourceIn` + `fillRect`）—— 画布节点图标染白，绿块/红块都清楚。
+- ★★ **画布节点图标按"当前缩放 × DPR"渲染高清位图**再贴回逻辑矩形：`_px = clamp(width × m11 × dpr, 16, ICON_PX_MAX=512)` —— 不这么做的话，画布放大 4 倍时图标就是**拉伸糊的**（实测 scale 1/2/4/20 ⇒ 20/40/80/400px 线性）。
+- `draw_icon`（代码绘制）**已退役**。
+
+### 4.18 画布机制（批次6 目标1）
+
+- ★ **固定大画布** `4000×3000`、**原点恒 (0,0)**、**只向右下扩**（`_apply_canvas_rect`）。起因：`sceneRect` 从没设 ⇒ Qt 按内容自动增长 ⇒ 一拖节点其它节点整体跳。
+- ★ **节点位置夹 ≥ (0,0)**：**覆盖 `setPos()`** 实现 —— ★ `itemChange` 在 `class NodeItem(QObject, QGraphicsRectItem)` 多继承下**不派发到 Python**（踩过）。
+- **网格与吸附**：棋盘格 20px（`GRID_SIZE`）· **松手才吸附** · 对齐辅助线**按锚点**不按矩形中心（`ALIGN_THRESHOLD`）。
+- **连线**：正交折线 + 转角圆角 + 入口箭头；上/下/左/右起线；**预览与落定共用 `build_edge_path`**（两条路径必须同源）。
+- **导航**：中键平移 · 左键框选多选（撤销一条）· **缩放滑块（每页一份，20%~400%）** · 小地图。
+- ★ `worldTransform().m11()` **在有旋转时不准**；本项目画布不旋转，将来若加旋转要换成 `hypot(m11, m12)`。
+
+### 4.19 右键菜单只认鼠标左键（批次6 目标7-M1）
+
+★ 现象：**右键 / 中键点「删除节点」也会把节点删掉**（误删风险）。
+★ 根因：`QMenu` 默认**不区分用哪个键选择了菜单项**（`mouseReleaseEvent` 把 hover 项当"选中"），而 **`QAction.triggered` 信号本身不带鼠标键信息** ⇒ **无法在 action 的槽里判断** ⇒ 只能在**菜单这一层**拦。
+★ 做法：`widgets/menu_helpers.py::LeftOnlyMenu(QMenu)` 覆盖 `mousePressEvent` + `mouseReleaseEvent`（**两个都拦**），非左键 `event.ignore()`；**键盘操作保留**。
+★★ 关键陷阱：**`QMenu.addMenu()` 返回的仍是普通 `QMenu`** ⇒ **多级菜单每一级都要各自建成 `LeftOnlyMenu`**（否则子菜单里右键照样生效 —— 本项目就漏过一次）。
+
+### 4.20 活源的生命周期（批次6 目标6）
+
+★ 现象：**撤销相机源后相机还开着、点删除也关不掉**；**撤销→重做后视频路径消失、画面残留**。
+★ 根因：**相机/视频是"服务级长资源"，不跟节点对象走** —— 删节点会关、**撤销删除不会**（只重建/移除节点对象）；另外原撤销命令**只存 uid、不存参数与状态**。
+★ 做法（`services/live_source_service.py` + `undo_service`）：
+1. **活源节点被真正移除**（用户删除 / 撤销删除）⇒ **停播 + 释放设备 + 清画布**；
+2. ★★ **先查再用**：`other_live_source_present()` **只扫当前页**，若**还有别的活源在用** ⇒ **只停播、不释放**（否则会误关别人的相机）；
+3. **重做重建活源 ⇒ 不自动播**（保持 idle 灰态），并写一行日志提示"需点执行才播放"；
+4. 撤销删除类命令额外存 **`params` 浅拷贝 + `input_source` + 节点状态**（`capture_node()` 3 元组 → 5 元组）；★ `input_source` 指向别的节点时存 `("uid", uid)`、**不存对象引用**；`create_node()` 在 `on_node_restored()` **之后**回填（顺序反了会被活源收尾覆盖回 idle）。
+5. 顺带修掉一个**误报**：视频播到末尾时帧号停在 `count`（越界）⇒ 执行读不出帧 ⇒ 上层误报"请先导入图片/视频" ⇒ 停播前把帧号夹回最后一帧，并在兜底时**先给具体原因**（"当前帧号 217 超出范围（共 217 帧，最后一帧是 216）"）。
+
+### 4.21 图库工具栏图标化 + 自动切换滑动开关（批次6 目标5-M3）
+
+- 图库工具栏 **5 个 QToolButton**（停止 / ＋图片 / ＋文件夹 / 删除 / 折叠）= **纯图标 + tooltip（只写按钮名）**；无灰底（`setAutoRaise(True)` + QSS 保留 hover/pressed，**点击区仍是整个按钮矩形**）；宽高取 `TOOLBAR_BTN_W/H`、图标按 `TOOLBAR_ICON_RATIO` 算。
+- ★ **「自动切换」= `QLabel`（文字在左）+ `QSlider`（对象名仍是 `gallery_auto_switch`）**：`range 0~1`、QSS 画 `::handle` 白色圆滑块（开橙关灰）、**点任何位置都切换**、**滚轮被 `_WheelBlocker` 吞掉**。
+- ★ 兼容层 `install_switch_compat()` 给 QSlider 挂 `isChecked/setChecked/checkState/toggle` ⇒ **8 套老用例 26 处一行未改**。
+- ★ 拦截"点任意位置切换"用的是 **`_SwitchClickFilter`（事件过滤器）**：`types.MethodType` 挂 `mousePressEvent` 在 PySide2 **无效**（Qt 只看类级 vtable），且必须**连 `MouseButtonRelease`/`MouseMove` 一起吞**，否则松手时按坐标把值算回去。
+
+### 4.22 顶部按钮的"扁平化"（批次6 目标7-M3）
+
+★ **`QPushButton` 没有 `autoRaise`**（那是 `QToolButton` 的）⇒ 顶部 8 个按钮的透明底只能靠 **QSS**（`main.py::TOP_BTN_QSS`）：`background:transparent;border:none;` + hover `#e6e6e6` + pressed `#d8d8d8` + **`:disabled` 保持透明**（撤销/重做被禁用时）。配色与图库工具栏 `BTN_QSS` 同一套。
+
+### 4.23 参数与结果"按来源归档"（批次6 未变）
+
+批次6 只改"长什么样"，**没动**按图片来源归档 / 视频帧键 / 流程级节点例外这套机制（详见 4.5~4.6）。★ 唯一相关改动：**重做活源节点时不自动播放**，需重新执行。
 ## 五、算子全景
 
 | 组 | 节点 | kind | 参数个数 | 参数要点 | 实现文件 |
@@ -340,9 +442,36 @@
 
 ---
 
+### 5.2 批次6 之后的算子清单（2026.12.2 实测，`core/NodeRegistry.py`）
+
+`NODE_SPECS` 共 **15 个 entry**：**14 个可用算子** + **1 个测试用节点**。
+
+| 分组 | 算子 |
+|---|---|
+| **采集**（source） | 图片源 · 视频源 · 相机源 |
+| **输出**（sink） | 输出图像 |
+| **处理**（process） | 灰度 · 取反 · 滤波 · 二值化 · 形态学 · 边缘提取 · 颜色提取 |
+| **检测识别**（detect） | 人脸识别 · 直线识别 · 圆识别 |
+| **测试**（process） | ★ **「警告（测试用）」** —— 只用于验证"日志红字/错误通道"，**不是给用户用的算子** |
+
+★ 注意：**本批没有"未实现的占位算子"** —— 15 个 entry 全部可运行；「警告」是**测试专用**，界面树里归在「测试」分组。
 ## 六、进度与验证方式
 
 ### 6.1 批次总表
+
+★ **2026.12.2 补记（批次6 收口）**：
+
+| 批次 | 状态 |
+|---|---|
+| 批次1~4 | ✅ 已提交 GitHub |
+| 批次5（重构） | ✅ 2026.10.16 收口 |
+| ★ **批次6（UI 大改）** | ✅ **目标1~7 全部完成**（目标4-M2 已移入《想法》；目标6 的 C 已取消） |
+
+- **门禁**：**66 套 1524 项**（`tests\dsh_run_all_checks.py`）
+- **方案**：`plan\VisionFlowNode_批次6技术方案_v7.3.1_2026.12.2.md`
+- **代码规模**：`main.py` **1343 行**（硬线 1400）· `main.ui` **933 行** · `core/flow_engine.py` **1341 行**
+- ★ 具体每个目标的 M 划分与逐次修改记录，见《批次6 技术方案》§3.2 与 §十三。
+
 
 | 批次 | 内容 | 状态 | 提交 |
 |---|---|---|---|
@@ -366,7 +495,7 @@
 
 | # | 子里程碑 | 完成情况 |
 |---|---|---|
-| M1 | 图片源节点 | ✅ 2026.10.6（v1.4→v1.10，7 轮） |
+| M1 | 图片源节点 | ✅ 2026.10.6（v1.2→v1.10，7 轮） |
 | M2 | 图像列表工具栏 | ✅ 2026.10.6（v1.11~v1.18，6 轮） |
 | M3 | 视频源（视频流） | ✅ 2026.10.6~10.7（v1.19 起，7 轮） |
 | M4 | 相机源 | ✅ 2026.10.7（v1.21 + 一条实测修复） |
@@ -418,7 +547,24 @@
 
 ### 7.2 回归门禁
 
-**（批次4 收口时的口径为 37 套用例 / 861 项断言，全过）**；**现行回归门禁（批次5 收口，2026.10.16）：44 套 / 1018 项断言，全过（失败项：无）**，
+★ **2026.12.2 补记：批次6 新增的判据套**（门禁从 59 套 1405 项 → **66 套 1524 项**）
+
+| 套 | 文件 | 项数 | 守什么 |
+|---|---|---|---|
+| 第 60 套 | `dsh_t6_g5m1_check.py` | 11 | 顶部按钮（删启动/停止、改名、只图标、尺寸引用常量、不裁切） |
+| 第 61 套 | `dsh_t6_g5m2_check.py` | 21 | SVG 图标体系（SVG 优先 / 回退 / 染色 / 按缩放渲染 / `ICON_PX_MAX` 封顶） |
+| 第 62 套 | `dsh_t6_g5m3_check.py` | 27 | 图库工具栏（纯图标 / tooltip / 滑动开关 / 点哪都切换 / 滚轮不误改） |
+| 第 63 套 | `dsh_t6_g6m1_check.py` | 28 | 活源生命周期 + 撤销还原（先查再用 / 重做不自动播 / 状态还原 / 帧号越界） |
+| 第 64 套 | `dsh_t7_m1_check.py` | 10 | 右键菜单只认左键（含子菜单；有"普通 QMenu 右键确实会触发"的对照实验） |
+| 第 65 套 | `dsh_t7_m2_check.py` | 10 | 折叠 + 双击复位（尺寸/可见性/状态三样同源、幂等） |
+| 第 66 套 | `dsh_t7_m3_check.py` | 11 | 顶部按钮透明底（QSS 三态、图标不变形） |
+
+★ **两条让门禁"抗调参"的做法**（批次6 的目标5-M2 起固定）：
+1. **判据引用常量**（`TOP_BUTTON_W/H`、`TOOLBAR_BTN_W/H`、`SPLITTER_HANDLE_WIDTH`、`ICON_PX_MAX`…）或写**相对口径**（比值 / 同一次运行内两两比较），**不钉用户可调的具体数字**；
+2. **脚本化"抗调参验证"**：把常量临时改成另一个值 → 跑相关用例 → `try/finally` 复原，要求**仍然全绿**（这一手段曾一次抓出 4 处漏改的写死断言）。
+
+
+**（批次4 收口时的口径为 37 套用例 / 861 项断言，全过）**；**批次5 收口时（2026.10.16）：44 套 / 1018 项断言，全过（失败项：无）；★ 现行（批次6 收口，2026.12.2）：66 套 / 1524 项断言，全过**，
 一键跑：**工程内 `tests\dsh_run_all_checks.py`**（用例随仓库走、**子进程逐个跑**、按 `dsh_*_check.py` glob 收集 ⇒ 新用例必须叫 `*_check.py`；
 脚本自己兜住 `QT_QPA_FONTDIR=C:\Windows\Fonts`，跑完还会**把实测套数 / 项数与现行方案对一遍**）。
 
@@ -461,64 +607,76 @@
 
 ## 八、目录结构与文档索引
 
+### 8.1 批次6 之后的目录增量（2026.12.2）
+
+| 位置 | 新增 |
+|---|---|
+| `widgets/` | `menu_helpers` · `gallery_icons` · `node_visuals` · `flow_minimap` · `image_info_bar` · `help_panel`（+ 既有 `FlowChart` / `FlowPages` / `ImageGraphicsView` / `ImageGalleryWidget`） |
+| `services/` | `live_source_service`（+ 既有 `camera` / `video` / `gallery` / `undo`） |
+| `icons/` | `button_icons`（8）· `node_icons`（22）· `toolbar_icons`（6） |
+| 工程根 | ★ **`README.md`** · **`requirements.txt`** · **`LICENSE`（MIT）** · **`docs/images/`**（README 用截图） |
+| `plan/` | ★ **`AI工作规范_协作与改动流程_v1.1_2026.12.2.md`**（规矩唯一维护处） |
+
+### 8.2 文档索引（2026.12.2 版本）
+
+| 文档 | 现版本 |
+|---|---|
+| 《用户手册》 | **v1.2**（2026.12.2，批次6 收口后重新冻结） |
+| 《项目技术文档》 | ★ **v1.2**（本文档；2026.12.2 经用户指正回落版号） |
+| 《代码说明书》 | v1.1（批次6 的代码变化尚待补） |
+| 《批次6 技术方案》 | `v7.3.1`（唯一活跃口径真源） |
+| 《批次5 / 批次4 技术方案》 | v2.29 / v1.53（冻结） |
+| 《AI 工作规范》 | v1.1（2026.12.2） |
+| 《开发日志》 | `plan\pyside6_开发日志.md` |
+
+
 ```
-E:\opencv_python_3_8\PySide\VisionFlowNoed\          ← 工程根 = git 仓库根
-├── main.py                    入口 + 界面装配 + 建图与改动 + 双击路由 + 脏标记 + 5 个弹窗出口薄壳（**约 839 行**）
-├── main.ui                    主界面布局（**留工程根**：QUiLoader 按工作目录读）
-├── SetCameraID.ui             相机编号对话框布局（同上）
-├── core\                      零 GUI 依赖的纯逻辑
-│   ├── NodeRegistry.py        节点契约（NodeSpec）与注册表
-│   ├── ParamRules.py          参数校验规则表（窗口层 / 引擎层共用）
-│   ├── ImageIO.py             图片读写（走字节流 ⇒ 支持中文路径）
-│   ├── ImageOps.py            ROI 等通用图像操作
-│   ├── Detector.py            直线 / 圆算法
-│   ├── host_contract.py       ★ Mixin 的宿主契约（65 个名字；运行时是空类，只为静态检查）
-│   ├── result_cache.py        ★ 结果缓存**两池 LRU**（静态 400 条/256MB · 视频序列 120 条/64MB）
-│   ├── commands.py            ★ 撤销 / 重做的**命令与栈**（零 Qt：六个命令 + 一个栈，上限 50）
-│   ├── flow_engine.py         ★ 执行入口与数据流引擎 + 渲染显示 + 显示键（Mixin）
-│   ├── param_store.py         ★ 参数归档（按图片 / 流程级 / `per_node`）（Mixin）
-│   └── project_store.py       ★ 方案持久化（收集 / 指纹 / 读写 / 追加去重）（Mixin）
-├── services\                  ★ 碰 Qt / 硬件的服务（Mixin）
-│   ├── camera_service.py      相机（开关 / 取帧 / 一轮一帧 / 录制收尾）
-│   ├── video_service.py       视频（播放定时器 / 帧游标 / 录制收尾）
-│   ├── gallery_service.py     图库（导入 / 删除 / 切换 / 运行范围 / 补图库）
-│   └── undo_service.py        ★ 撤销 / 重做（**第 7 个 Mixin**：命令 ↔ 流程图的翻译层 + uid 注册表）
-├── ops\                       算子（**一个节点一个文件**）
-│   ├── source\                图片源 / 视频源 / 相机源（3 个文件）
-│   ├── sink\                  OutputOps.py（输出图像）
-│   ├── process\               灰度 / 取反 / 滤波 / 二值化 / 形态学 / 边缘提取（6 个文件）
-│   ├── detect\                直线识别 / 圆识别 / 人脸识别（3 个文件）
-│   └── color\                 颜色提取（1 个文件）
-├── ui\                        参数窗口与对话框（+ 同名 `.ui`）
-│   ├── GenericProcessDialog.py        通用参数窗口（按 param_specs 自动生成）
-│   ├── LineParamsDialog.py + LineParamsDialog.ui   参数窗口基类 + 布局
-│   ├── CircleParamsDialog.py          圆参数窗口
-│   └── GrayParamsDialog.py            灰度参数窗口
-├── widgets\                   嵌进主界面的控件 / 面板
-│   ├── FlowChart.py           画布：节点 / 连线 / 拖放 / 右键菜单
-│   ├── FlowPages.py           多页签管理
-│   ├── ImageGraphicsView.py   图像显示（缩放 / 平移）
-│   └── ImageGalleryWidget.py  图像列表 + 工具栏
-├── tests\                     ★ 回归门禁：**44 套 `dsh_*_check.py`** + `dsh_run_all_checks.py`（**进 git**）
-├── temp\                      本机工具（**不进 git**，见 `.gitignore`）
-├── image\                     测试图（lena.png 等）
-├── plan\                      文档（见下）
-├── pyside6.txt                开发日志（原始记录，已冻结）
-└── .dsh-meow\memory.db        跨会话记忆库
-
-plan\
-├── VisionFlowNode_批次5技术方案_v2.29_2026.10.16.md   ← ★ **批次5 的口径真源**（现行；版本随后续修订递进）
-├── VisionFlowNode_批次4技术方案_v1.53_2026.10.13.md   ← 批次4 实现要点 + 验收（**已冻结**）
-├── VisionFlowNode_项目技术文档_v1.3_2026.10.7.md      ← 本文档（**2026.10.16 升版到 v1.3**）
-├── VisionFlowNode_用户手册_v1.1_2026.10.7.md
-├── VisionFlowNode_代码说明书_v1.1_2026.10.7.md
-├── 批次4_验收点清单_v1.md
-└── pyside6_开发日志.md        ← 开头有《标题命名规则》、末尾是《总结：…》+《全项目里程碑索引》
-
-【工程目录之外（不在 git 仓库里、不上传 GitHub）】
-E:\opencv_python_3_8\backups\   ← 所有 `_backup_VisionFlowNoed_before_*` / `_at_*` 快照；`_ui_preview\` 截图 + 截图索引.md
-E:\opencv_python_3_8\.venv\      ← Python 解释器（3.8.10 + cv2 4.13 + PySide2）
-E:\opencv_python_3_8\save_test\  ← 用户的测试方案
+E:\opencv_python_3_8\PySide\VisionFlowNoed\          ← 工程根 = git 仓库根（目录名少个 d）
+├── main.py                      1343 行（入口 + 界面装配 + 建图与改动 + 双击路由 + 脏标记 + 5 个弹窗出口薄壳）
+├── main.ui                      933 行 · SetCameraID.ui（两份 .ui 必须留工程根：QUiLoader 按工作目录读）
+├── README.md / requirements.txt / LICENSE         ★ 2026.12.2 新增（GitHub 工程说明 / 依赖 / MIT 许可）
+├── docs\images\                 ★ 2026.12.2 新增（README 用的 3 张界面截图）
+├── icons\                       SVG 素材（不含 .py）：button_icons 8 · node_icons 22 · toolbar_icons 6
+├── core\                        零 GUI 依赖的纯逻辑
+│   ├── NodeRegistry.py          节点契约（NodeSpec）与注册表（15 entry）
+│   ├── node_catalog.py          71 行 · 节点目录（树干分组与顺序，供树与右键菜单共用）
+│   ├── icon_keys.py             46 行 · 图标 key 映射
+│   ├── ParamRules.py            参数校验规则表（窗口层 / 引擎层共用）
+│   ├── ImageIO.py               图片读写（走字节流 ⇒ 支持中文路径）
+│   ├── ImageOps.py              ROI 等通用图像操作
+│   ├── Detector.py              直线 / 圆算法
+│   ├── log_texts.py             55 行 · 日志文案（纯常量）
+│   ├── help_texts.py            126 行 · 帮助页文案（纯数据）
+│   ├── host_contract.py         104 行 · ★ Mixin 宿主契约（运行时是空类，只为静态检查）
+│   ├── result_cache.py          108 行 · ★ 结果缓存两池 LRU（静态 400 条/256MB · 视频序列 120 条/64MB）
+│   ├── commands.py              326 行 · ★ 撤销 / 重做的命令与栈（零 Qt，上限 50）
+│   ├── flow_engine.py           1341 行 · ★ 执行入口 + 数据流引擎 + 渲染显示 + 显示键（Mixin）
+│   ├── param_store.py           176 行 · ★ 参数归档（按图片 / 流程级 / per_node）（Mixin）
+│   └── project_store.py         447 行 · ★ 方案持久化（收集 / 指纹 / 读写 / 追加去重）（Mixin）
+├── services\                    ★ 碰 Qt / 硬件的服务（Mixin）
+│   ├── camera_service.py        相机（开关 / 取帧 / 一轮一帧 / 录制收尾）
+│   ├── video_service.py         视频（播放定时器 / 帧游标 / 录制收尾）
+│   ├── gallery_service.py       图库（导入 / 删除 / 切换 / 运行范围 / 补图库）
+│   ├── undo_service.py          ★ 撤销 / 重做（命令 ↔ 流程图的翻译层 + uid 注册表）
+│   └── live_source_service.py   132 行 · ★ 2026.12.2 新增（活源生命周期：先查再用 / 移除收尾 / 重建不自动播）
+├── ops\                         算子（一个节点一个文件）—— 见 §3.1 的子分组说明
+├── ui\                          参数窗口（GenericProcessDialog / LineParamsDialog / Circle / Gray）
+├── widgets\                     嵌进主界面的控件 / 面板
+│   ├── FlowChart.py             1817 行 · 画布：节点 / 连线 / 拖放 / 右键菜单 / 网格吸附 / 对齐线
+│   ├── FlowPages.py             1383 行 · 多页签 + 工具箱折叠 + 布局常量 + 分界线复位
+│   ├── ImageGraphicsView.py     346 行 · 图像显示（缩放 / 平移）
+│   ├── ImageGalleryWidget.py    547 行 · 图像列表 + 工具栏
+│   ├── flow_minimap.py          321 行 · ★ 2026.12.2 新增（右下角小地图 + 可拖视口框）
+│   ├── node_visuals.py          232 行 · ★ 2026.12.2 新增（make_icon / render_svg / SVG_* 统一入口）
+│   ├── gallery_icons.py         428 行 · ★ 2026.12.2 新增（图库工具栏图标 + 自动切换滑动开关）
+│   ├── menu_helpers.py          48 行 · ★ 2026.12.2 新增（LeftOnlyMenu：右键菜单只认左键）
+│   ├── image_info_bar.py        247 行 · ★ 2026.12.2 新增（图像底部半透明信息条）
+│   └── help_panel.py            104 行 · ★ 2026.12.2 新增（结果区「帮助」页）
+├── tests\                       ★ 回归门禁：66 套 dsh_*_check.py + dsh_run_all_checks.py（进 git）
+├── temp\                        本机工具（不进 git）
+├── image\                       测试图 / 测试视频（lena.png · cup.mp4 等）
+├── plan\                        文档：批次4/5/6 方案 · 开发日志 · 三份冻结文档 · AI 工作规范
+└── pyside6.txt                  开发日志原始记录（已冻结）
 ```
 
 ---
@@ -526,6 +684,18 @@ E:\opencv_python_3_8\save_test\  ← 用户的测试方案
 ## 九、已知限制、风险与路线
 
 ### 9.1 已知限制（产品侧）
+
+★ **2026.12.2 补记（批次6 收口时的已知限制）**：
+
+| # | 限制 | 说明 |
+|---|---|---|
+| 1 | **快捷键体系未做** | 目前通过菜单 / 工具栏操作；用户计划**后续单独一个批次**统一做 |
+| 2 | **图片信息条不显示视频帧号** | 只显示宽×高 / 坐标 / RGB（按需再补） |
+| 3 | **节点窗口「显示结果」页较简** | 批次6 未动（目标4-M2 已移入《想法》，等算子多了再做） |
+| 4 | **参数窗口视觉未统一** | 各窗口仍是旧样式 |
+| 5 | ★ **单步 / 连续在"只有一个活源节点且勾了自动切换"时不一致** | 单步会播放、连续只显示一帧；**已评估不影响功能使用**（仅体验），**本期不修**（原目标6 的 C 项已取消） |
+| 6 | `main.ui` 首屏 footer 未清理 | 本批不做 |
+
 
 | 限制 | 说明 | 影响 |
 |---|---|---|
@@ -543,7 +713,7 @@ E:\opencv_python_3_8\save_test\  ← 用户的测试方案
 
 | 债务 | 现状 | 建议 |
 |---|---|---|
-| ~~`main.py` **约 3300 行**~~ | ✅ **已拆**（批次5 目标2）：`main.py` **约 839 行**，117 个方法里 90 个搬进 `core\` 的 flow_engine / param_store / project_store 三个文件 + `services\` 的 camera / video / gallery 三个服务文件（Mixin 方案 ⇒ 门禁用例 0 改动）；弹窗出口收成 5 个薄壳 | 已还清 |
+| ~~`main.py` **约 3300 行**~~ | ✅ **已拆**（批次5 目标2）：`main.py` **约 839 行**（★ 批次6 收口时 **1343 行**），117 个方法里 90 个搬进 `core\` 的 flow_engine / param_store / project_store 三个文件 + `services\` 的 camera / video / gallery 三个服务文件（Mixin 方案 ⇒ 门禁用例 0 改动）；弹窗出口收成 5 个薄壳 | 已还清 |
 | ~~**文件平铺在工程根**（21 个）~~ | ✅ **已重构**（批次5 目标1）：`core/ ops/{source,sink,process,detect,color}/ ui/ widgets/ tests/` 落位，根只留 `main.py` + 两个 `.ui` | 已还清 |
 | ~~执行在界面线程~~ | ✅ **已批量化**（批次5 目标3）：`run_all_images` 改成**分片状态机**（片间 `QTimer.singleShot(0, …)` 让出事件循环）⇒ 不阻塞、可中途取消、结果与串行逐像素一致；实测单张最慢 28.1 ms、取消延迟 6.9 ms ⇒ **不上真线程化**（方案留档） | 已还清（真线程化留档待实据） |
 | ~~结果缓存无上限~~ | ✅ **已加两池 LRU**（批次5 目标4）：静态 400 条/256MB + 视频序列 120 条/64MB，命中即刷新（见 4.15） | 已还清 |
@@ -650,7 +820,7 @@ VisionFlowNoed/                          ← 工程根（`QUiLoader` 按工作�
 ★ **先 Mixin、后组合**：Mixin 拆分（`class MainWindow(FlowEngineMixin, ProjectStoreMixin, …)`）**让门禁用例 0 改动**
 （实测：**29 个方法被 40 套用例直接以 `w.方法名(...)` 调用**，Mixin 下 `self` 仍是主窗口 ⇒ 调用点不用动）；
 等真需要再收敛成 `w.engine.xxx` 的组合式（那时要改用例）。
-**判据**：行为零变化 + 用例全绿（**批次4 收口时 37 套 861 项 → 批次5 收口时 44 套 1018 项**）+ 界面零变化。
+**判据**：行为零变化 + 用例全绿（**批次4 收口时 37 套 861 项 → 批次5 收口时 44 套 1018 项 → 批次6 收口时 66 套 1524 项**）+ 界面零变化。
 
 ### 10.6 批次5 的四条拍板（2026.10.13 用户定）
 
@@ -680,3 +850,20 @@ VisionFlowNoed/                          ← 工程根（`QUiLoader` 按工作�
 ⚠️ 新建 `.ui` 时注意 `QUiLoader` 用的是**工作目录相对路径**；"选中了哪个节点"这类状态仍归主窗口。
 
 > 与《批次4 技术方案》§6E 内容一致；**真源以方案为准**。
+---
+
+## 十一、批次6 规划（2026.10.16 定）—— **✅ 已全部落地**（2026.12.2）
+
+| 目标 | 内容 | 状态 |
+|---|---|---|
+| **目标1** | 流程图画布（固定大画布 / 节点外观 / 小地图 / 右键建节点 / 网格吸附 / 连线 / 平移框选缩放） | ✅ 7 个 M |
+| **目标2** | 树状图（搜索 / 图标 / 折叠与树干禁拖） | ✅ 3 个 M |
+| **目标3** | 日志区改造 / 帮助页 / 可拖分界线 | ✅ 3 个 M |
+| **目标4** | 图片信息条（M2 结果详情页已移入《想法》） | ✅ 1 个 M |
+| **目标5** | 按钮 + SVG 图标体系（顶部按钮 / 树 / 画布 / 图库工具栏 / 滑动开关） | ✅ 3 个 M（M3 迭代 5 轮） |
+| **目标6** | 活源与撤销的生命周期（资源联动 / 撤销带状态 / 帧号越界修复；C 项取消） | ✅ 1 个 M（3 次修改） |
+| **目标7** | 批次6 收尾缺陷修复 + 文档整理（右键只认左键 / 折叠复位 / 顶部透明 / 备份归桶 + README + 工作规范） | ✅ 4 个 M |
+
+★ **下一批（批次7）目标待定**（等用户明确）。
+
+---

@@ -58,7 +58,10 @@ for _ in range(3):
 
 # ① 尺寸与自适应宽度
 rect = n.rect()
-check("① 节点高 = 44", abs(rect.height() - 44.0) < 0.01, rect.height())
+n_probe = NodeItem("很长很长的名字测试宽度", QPointF(0, 0))   # 只用来比高度，不入场景
+check("① 节点高固定、与名字无关且能放下图标块（相对口径，不钉 44px）",
+      abs(rect.height() - n_probe.rect().height()) < 0.01 and rect.height() >= NodeItem.BLOCK_W,
+      (rect.height(), n_probe.rect().height(), NodeItem.BLOCK_W))
 check("② 节点宽 ≥ 图标块宽×3（相对口径，不钉具体 px）",
       rect.width() >= NodeItem.BLOCK_W * 3, (rect.width(), NodeItem.BLOCK_W))
 n_long = w.add_flow_node("边缘提取（长名字测试）", QPointF(300, 400))

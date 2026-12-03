@@ -22,9 +22,9 @@ import sys
 PROJ = r'E:\opencv_python_3_8\PySide\VisionFlowNoed'
 PLAN = os.path.join(PROJ, 'plan')
 DOCS = {
-    '用户手册': 'VisionFlowNode_用户手册_v1.1_2026.10.7.md',
-    '代码说明书': 'VisionFlowNode_代码说明书_v1.1_2026.10.7.md',
-    '项目技术文档': 'VisionFlowNode_项目技术文档_v1.3_2026.10.7.md',
+    '用户手册': 'VisionFlowNode_用户手册_v1.2_2026.12.2.md',
+    '代码说明书': 'VisionFlowNode_代码说明书_v1.2_2026.12.2.md',
+    '项目技术文档': 'VisionFlowNode_项目技术文档_v1.2_2026.12.2.md',
 }
 TEMP = os.environ.get('TEMP', '')
 # 2026.10.13 起用例在工程内 temp/（本文件所在目录）；%TEMP% 兜底
@@ -165,6 +165,24 @@ check('⑧ 代码说明书没有残留旧行数', [k for k in old_counts if k in
       [k for k in old_counts if k in cm])
 check('⑧ 代码说明书已补 4 个新文件章节',
       all(('## %s（' % f) in cm for f in ('ParamRules.py', 'ImageIO.py', 'ColorExtractOps.py', 'FaceDetectOps.py')))
+
+# ---- ⑨ Markdown fence 配对（2026.12.2 新增，用户指正后加的防腐化）----
+# 背景：用户手册曾出现「多一个空的开头 ``` ⇒ 后半篇全被吞进代码块」，当时只在末尾补闭合，治标不治本
+#   ⇒ 现在让门禁用例直接抓：① ``` 行数必须偶数；② 两个 fence 之间不得出现 Markdown 标题 / 列表
+fence_bad = []
+for label, fname in DOCS.items():
+    lines_ = docs[label].split('\n')
+    fids = [i for i, ln in enumerate(lines_) if ln.strip().startswith('```')]
+    if len(fids) % 2 != 0:
+        fence_bad.append((label, 'fence 数为奇数: %d' % len(fids)))
+        continue
+    for a, b in zip(fids[0::2], fids[1::2]):
+        for k in range(a + 1, b):
+            t = lines_[k]
+            if re.match(r'^#{1,6}\s', t) or re.match(r'^-\s', t) or re.match(r'^\d+\.\s', t):
+                fence_bad.append((label, 'L%d 正文被夹在 fence 内: %s' % (k + 1, t[:40])))
+                break
+check('⑨ 三份文档 Markdown fence 成对、且无正文标题/列表被夹在代码块内', fence_bad == [], fence_bad)
 
 print('-' * 70)
 print('失败项：%d' % len(fails))
