@@ -160,12 +160,12 @@ def main():
           bool(subs) and not bad, bad)
 
     def submenu_click(button):
-        """在「处理」子菜单里点第一项，返回是否触发了 `node_create_requested`。"""
+        """在「图像处理」子菜单里点第一项，返回是否触发了 `node_create_requested`。"""
         got = []
         view.node_create_requested.connect(lambda n, p: got.append(n))
         target = None
         for m in subs:
-            if m.title() == "处理":
+            if m.title() == "图像处理":
                 target = m
                 break
         target = target or (subs[0] if subs else None)

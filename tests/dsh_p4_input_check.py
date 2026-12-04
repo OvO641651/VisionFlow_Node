@@ -174,9 +174,17 @@ if MODE == 'after':
           spin3.keyboardTracking() is False and spin3.property('_soft_max') == 1000,
           (spin3.keyboardTracking(), spin3.property('_soft_max')))
     roi_w = dlg.spin_roi_w
-    check('④ .ui 里的 ROI 控件也装上了软范围（真范围 0~10000）',
-          roi_w.keyboardTracking() is False and roi_w.property('_soft_max') == 10000,
-          (roi_w.keyboardTracking(), roi_w.property('_soft_max')))
+    # ★ 第 16 次修改（2026.12.4）：ROI 参数的软范围改成**按输入图尺寸动态设**
+    #   （用户要求给阈值：X/Y ≥ 0、W/H ≤ 图尺寸），不再是写死的 0~10000。
+    #   ⇒ 这里改成断言"机制仍在 + 上限与当前输入图宽同源"（相对口径，不钉 10000/640 常量）：
+    #      没有 main_window 时上限取默认图宽，而 W 的默认值也正是那个宽 ⇒ 两者相等。
+    check('④ .ui 里的 ROI 控件也装上了软范围（上限随输入图尺寸，不再写死 10000）',
+          roi_w.keyboardTracking() is False
+          and roi_w.property('_soft_min') == 0
+          and roi_w.property('_soft_max') == roi_w.value()
+          and (roi_w.property('_soft_max') or 0) < 10000,
+          (roi_w.keyboardTracking(), roi_w.property('_soft_min'),
+           roi_w.property('_soft_max'), roi_w.value()))
     # 浮点控件
     sigma = d2.param_controls['blur_sigma']
     check('④ 浮点控件（QDoubleSpinBox）也装上了软范围',

@@ -47,3 +47,57 @@ def odd_kernel(value, low, high):
     if value % 2 == 0:
         value = value + 1 if value < high else value - 1
     return max(low, min(high, value))
+
+def apply_local_roi(img, roi, func, background="black"):
+    """★ 批次7 目标1-M1a 第 3 次修改：「局部型」ROI 变换（缩放 / 旋转用）。
+
+    语义：**只改 ROI 那一块，四周保持原图不变，输出尺寸 = 原图尺寸**。
+    做法：
+        1. 从 img 裁出 ROI 那块 patch；
+        2. patch = func(patch)   —— 允许变尺寸（缩放 / 旋转会变）；
+        3. ★★ 批次7 目标1-M1a 第 14 次修改（用户 2026.12.4）：
+           **贴回前先把 ROI 区域清成背景色**（默认黑）。
+           为什么必须清：清之前是「ROI 内不足的部分保持原图」⇒ **缩小时小块比 ROI 小，
+           四周还是旧图** ⇒ 用户看到"两幅一样的图、一大一小叠着"（有实拍截图），
+           他要的是"ROI 内除了缩放画面之外变成黑色"。
+        4. **以 ROI 中心为锚点**把变换结果贴回 ROI 原位：
+           结果中心对齐 ROI 中心，**超出 ROI 的部分裁掉**、ROI 内不足的部分是**背景色**。
+           （用户 2026.12.4 的诉求：关心的是"缩放的中心那块"，用左上锚点会把中心裁掉。）
+        5. ROI 之外的区域一个像素都不动。
+
+    :param roi:         (x, y, w, h)，由引擎算好（已裁进图像范围）
+    :param func:        接受 BGR patch、返回 BGR 图像的函数（尺寸可变）
+    :param background:  ★ "black"（默认）= 贴回前把 ROI 清成黑；
+                        "keep" = 保留原图（旧行为，给"要保留底层"的场景留的口子）
+    :return: 与 img 同尺寸的图像
+    """
+    src = to_bgr(img)
+    out = src.copy()
+    x, y, w, h = [int(v) for v in roi]
+    ih, iw = src.shape[:2]
+    if w <= 0 or h <= 0 or x >= iw or y >= ih:
+        return out
+    w = min(w, iw - x)
+    h = min(h, ih - y)
+    # ★ patch 取自 src（原图），所以下面清 out 不会影响 patch 的内容
+    patch = src[y:y + h, x:x + w]
+    newp = to_bgr(func(patch))
+    nh, nw = newp.shape[:2]
+    if nw <= 0 or nh <= 0:
+        return out
+    # ★★ 贴回前清底：ROI 内先填背景色，再贴变换结果
+    if background != "keep":
+        out[y:y + h, x:x + w] = 0
+    # 中心锚点：newp 的左上角在 ROI 局部坐标里的位置（可为负 = 向左/上溢出）
+    ox = (w - nw) // 2
+    oy = (h - nh) // 2
+    # 求交集（ROI 局部坐标）
+    sx0 = max(0, -ox)
+    sy0 = max(0, -oy)
+    dx0 = max(0, ox)
+    dy0 = max(0, oy)
+    cw = min(nw - sx0, w - dx0)
+    ch = min(nh - sy0, h - dy0)
+    if cw > 0 and ch > 0:
+        out[y + dy0:y + dy0 + ch, x + dx0:x + dx0 + cw] = newp[sy0:sy0 + ch, sx0:sx0 + cw]
+    return out

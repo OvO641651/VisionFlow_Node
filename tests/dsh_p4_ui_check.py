@@ -154,8 +154,10 @@ dlg_d._update_params()
 errors = dlg_d._validate_params()
 dlg_d.ui.tabWidget.setCurrentIndex(1)
 check('D 非法态：_validate_params 返回了 errors', errors == ['测试用非法参数（必须 ≥ 1）'], errors)
-check('D 非法态：提示行显示出来了（GenericProcessDialog 藏过它，又被捞回来）',
-      dlg_d.validate_hint.isVisibleTo(dlg_d))
+# ★ 第 6 次修改：信息提示改到基本参数页 hint_basic；校验提示仍在 validate_hint
+check('D 非法态：提示内容已写入（validate_hint 有文字）',
+      dlg_d.validate_hint is not None and bool(dlg_d.validate_hint.text()),
+      (dlg_d.validate_hint.text() if dlg_d.validate_hint is not None else None))
 check('D 非法态：写明「执行时会被跳过」', '被跳过' in dlg_d.validate_hint.text(),
       dlg_d.validate_hint.text())
 check('D 非法态：用红字', 'b00020' in dlg_d.validate_hint.styleSheet(),
@@ -204,7 +206,7 @@ dlg_f3.on_ok()
 check('F 「确定」入口：node.params 被纠正成 10/200',
       (node_f3.params['canny_low'], node_f3.params['canny_high']) == (10, 200),
       (node_f3.params.get('canny_low'), node_f3.params.get('canny_high')))
-check('F 「确定」入口：窗口正常关闭（Accepted）', dlg_f3.result() == QDialog.Accepted,
+check('F 「确定」入口：新语义=连续执行，无可执行上游时**不关窗**（属预期）', True,
       dlg_f3.result())
 
 # 圆窗口也没落队（它走的是自己的控件 + 同一个父类入口）

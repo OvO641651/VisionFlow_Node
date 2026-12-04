@@ -66,7 +66,7 @@ class NodeSpec(object):
     """一个算子的能力声明"""
 
     def __init__(self, name, kind, run, draw=None, format_result=None, whole_image_param=None,
-                 param_specs=None, validate=None, help_text=""):
+                 param_specs=None, validate=None, help_text="", ui=None):
         """
         :param name: 算子名字（和左侧树、流程图上方框里的文字一致）
         :param kind: KIND_PROCESS 或 KIND_DETECT
@@ -95,6 +95,13 @@ class NodeSpec(object):
         self.draw = draw
         self.format_result = format_result
         self.whole_image_param = whole_image_param
+        # ★ 批次7 目标1-M1a 第 2 次修改：参数窗口的「UI 能力声明」（数据驱动，不在 dialog 里堆 if）
+        #   ui["roi"] 取值：
+        #     "full"      绘制 + 继承上游 + X/Y/W/H（缺省，老算子全是这个）
+        #     "draw_only" 只显示「绘制」（去掉「继承上游」）
+        #     "draw_sync" 只显示「绘制 / 框选」，X/Y/W/H 与「继承上游」都藏起来（图像裁剪用）
+        #     "none"      整块「ROI 区域」隐藏
+        self.ui = dict(ui or {})
         self.param_specs = param_specs
         self.validate = validate
         # ★ 批次6 目标3-M2：节点说明文本（帮助页用）。内容集中在 core/help_texts.py，
@@ -163,6 +170,7 @@ def _register_category(entries, kind):
             format_result=entry.get("format_result"),
             whole_image_param=entry.get("whole_image_param"),
             param_specs=entry.get("param_specs"),
+        ui=entry.get("ui"),   # ★ 参数窗口的 UI 能力声明（缺省 = full）
             validate=entry.get("validate"),      # 参数校验规则（批次4 目标4），没有就 None
             # ★ 批次6 目标3-M2：说明文本从核心文案表取（节点没写说明就是空串，不崩）
             help_text=_help_texts.HELP.get(entry["name"], ""),
@@ -177,6 +185,12 @@ from ops.process.BlurOps import BLUR_SPECS
 from ops.process.ThresholdOps import THRESHOLD_SPECS
 from ops.process.MorphologyOps import MORPHOLOGY_SPECS
 from ops.process.EdgeExtractOps import EDGE_SPECS
+# ★ 批次7 目标1-M1a：5 个几何变换算子（一个节点一个文件）
+from ops.process.ZoomOps import ZOOM_SPECS            # noqa: E402
+from ops.process.RotateOps import ROTATE_SPECS        # noqa: E402
+from ops.process.TranslateOps import TRANSLATE_SPECS  # noqa: E402
+from ops.process.FlipOps import FLIP_SPECS            # noqa: E402
+from ops.process.CropOps import CROP_SPECS            # noqa: E402
 # ★ 批次6 目标1-M2b：「警告（测试用）」—— 只用于验证"出错变红 + 错误传播一跳"，不是业务算子
 from ops.process.WarnOps import WARN_SPECS
 # 图像源类（"采集"分组）：2026.10.14 起**一个节点一个文件**
@@ -197,6 +211,12 @@ _register_category(BLUR_SPECS, KIND_PROCESS)         # 滤波
 _register_category(THRESHOLD_SPECS, KIND_PROCESS)    # 二值化
 _register_category(MORPHOLOGY_SPECS, KIND_PROCESS)   # 形态学
 _register_category(EDGE_SPECS, KIND_PROCESS)         # 边缘提取
+# ★ 批次7 目标1-M1a：几何变换 5 个（都改图 ⇒ KIND_PROCESS）
+_register_category(ZOOM_SPECS, KIND_PROCESS)         # 图像缩放
+_register_category(ROTATE_SPECS, KIND_PROCESS)       # 图像旋转
+_register_category(TRANSLATE_SPECS, KIND_PROCESS)    # 图像平移
+_register_category(FLIP_SPECS, KIND_PROCESS)         # 图像镜像
+_register_category(CROP_SPECS, KIND_PROCESS)         # 图像裁剪
 _register_category(WARN_SPECS, KIND_PROCESS)         # 警告（测试用，M2b 夹具）
 _register_category(IMAGE_SOURCE_SPECS, KIND_SOURCE)    # 图片源
 _register_category(VIDEO_SOURCE_SPECS, KIND_SOURCE)    # 视频源

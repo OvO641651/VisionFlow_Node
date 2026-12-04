@@ -7,14 +7,54 @@ from PySide2.QtWidgets import (QApplication, QDialog, QVBoxLayout, QHBoxLayout,
                                QWidget, QSlider, QLabel, QCheckBox, QSizePolicy, QScrollArea,
                                QGroupBox, QFrame,
                                QGraphicsView, QGraphicsScene, QGraphicsRectItem,
-                               QGraphicsEllipseItem, QMessageBox)
+                               QGraphicsEllipseItem, QMessageBox, QGridLayout)
 from PySide2.QtUiTools import QUiLoader
-from PySide2.QtGui import QPixmap, QImage, QPainter, QPen, QColor, QBrush
-from PySide2.QtCore import Qt, QRectF
+from PySide2.QtGui import QPixmap, QImage, QPainter, QPen, QColor, QBrush, QFontMetrics
+from PySide2.QtCore import Qt, QRectF, QTimer
 # 数据流引擎的公共词汇：SOURCE_KEY = 全局图像源，AUTO_SOURCE = 图像源"自动"
 from core.NodeRegistry import SOURCE_KEY, AUTO_SOURCE, get_spec
 # 参数校验（批次4 目标4）：规则表写在各算子里，这里只负责"跑一遍 + 把结果显示出来"
 from core.ParamRules import run_validation
+
+# ★ 批次7 目标1-M1a 第 15 次修改（2b）：「逐级求值」版的输入图。
+#   老 `_node_input_frame()` 追到起点就停（假设处理类不改尺寸），批次7 起裁剪/缩放/旋转
+#   会改尺寸 ⇒ 预览与 ROI 默认宽高必须用逐级求值版，否则下游看到的是"原图"、框的位置全错。
+try:
+    from core.flow_engine import _evaluated_node_input_frame as _eval_input_frame
+except Exception:  # 极端情况下（导入顺序/循环导入）退回老实现，不崩
+    _eval_input_frame = None
+
+
+def _node_preview_frame(main_window, node):
+    """★ 2b：参数窗口"预览 / ROI 默认宽高 / 框选底图"用的那一张图。
+
+    优先级：**逐级求值**（裁剪/缩放会改尺寸，必须真的算一遍）
+          → 老 `_node_input_frame()`（只追到起点，逐级求值失败时兜底）
+          → 主窗口当前图（最后兜底）
+
+    :return: BGR 图；都没有返回 None
+    """
+    if main_window is None:
+        return None
+    frame = None
+    if node is not None and _eval_input_frame is not None:
+        try:
+            frame = _eval_input_frame(main_window, node)
+        except Exception as exc:
+            # ★ 不静默：逐级求值失败要能看见（历史上 except: pass 吞过 NameError）
+            try:
+                print("[node-frame] 预览图逐级求值失败：%s" % exc, file=sys.stderr)
+            except Exception:
+                pass
+            frame = None
+    if frame is None and node is not None and hasattr(main_window, "_node_input_frame"):
+        try:
+            frame = main_window._node_input_frame(node)
+        except Exception:
+            frame = None
+    if frame is None:
+        frame = getattr(main_window, "current_static_image", None)
+    return frame
 
 # ===== 用于在弹窗中显示图片并绘制框选的画布 =====
 class ROISelectGraphicsView(QGraphicsView):
@@ -48,7 +88,36 @@ class ROISelectGraphicsView(QGraphicsView):
         self.ellipse_item = None  # 记录圆形对象，ellipse：椭圆(圆为特殊的椭圆)
         self.center_dot_item = None  # 记录圆心点对象
         self.final_ellipse = None  # 圆形最终数据 (cx, cy, r)
+        # ★ 第 17 次修改（用户 2026.12.4）：**「滚轮缩放」需求已由用户明确取消**
+        #   （原话：「你对我上一轮『滚轮缩放要做』的理解错误了，都是没有影响，你把这一点需求删掉即可」）
+        #   ⇒ 这里不再记「用户手动缩放过」的状态：框选工具**永远**整图适配。
+        #   ★ 第 16 次留下的 `_user_zoomed` / `wheelEvent` 已删（属用户"删残留"的要求）。
 
+    def fit_to_window(self):
+        """★ 第 16 次修改：把**整幅图**缩放到视口内（保持宽高比、居中）⇒ 不再出现滚动条。
+
+        用户实测报：图缩小后点「框选」，弹窗只显示一角、还带滚动条。根因见 ROISelectDialog：
+        `fitInView` 原来在**窗口还没 resize 之前**调用，用的是视图默认尺寸 ⇒ 算错缩放比。
+        这里只动**视图变换**，不动 `setSceneRect(0, 0, w, h)` ⇒
+        `mapToScene()` 拿到的仍然是**原图像素坐标**（框选结果语义不变）。
+        """
+        rect = self.sceneRect()
+        if rect.isEmpty():
+            return
+        self.fitInView(rect, Qt.KeepAspectRatio)
+
+    def resizeEvent(self, event):
+        """★ 第 17 次修改：窗口尺寸一变就重新整图适配。
+
+        （第 16 次这里是「用户还没手动缩放过才适配」；滚轮缩放需求取消后，
+         不再存在"用户手动缩放"这回事 ⇒ 始终适配。）
+        """
+        super().resizeEvent(event)
+        try:
+            self.fit_to_window()
+        except Exception as exc:
+            # 别静默吞（教训：except 吞异常会伪装成"没生效"）
+            sys.stderr.write("fit_to_window 失败: %r\n" % (exc,))
 
     def mousePressEvent(self, event):
         """鼠标按下事件"""
@@ -189,9 +258,11 @@ class ROISelectDialog(QDialog):
 
         # 实例化专门用于显示和交互的画布
         self.view = ROISelectGraphicsView(self.pixmap, shape_type=shape_type)
-        # 自动缩放图片以完整适应视图大小，同时保持宽高比，彻底消除滚动条
-        self.view.fitInView(self.view.sceneRect(), Qt.KeepAspectRatio)
-        # 把缩放好的画布加入到窗口的布局中
+        # ★ 第 16 次修改（用户 2026.12.4）：**不要在这里 fitInView** ——
+        #   此刻布局还没做、视图还是默认尺寸 ⇒ 算出来的缩放比是错的
+        #   （实测：256×256 的图被按 ~1.87 倍放大 ⇒ 反而超出窗口 ⇒ 滚动条 + 只看到一角）。
+        #   正确时机在下面 `self.resize(...)` 之后 + `showEvent` 里再兜一次。
+        # 把画布加入到窗口的布局中
         layout.addWidget(self.view)
 
         # 底部按钮区
@@ -207,8 +278,39 @@ class ROISelectDialog(QDialog):
         self.btn_ok.clicked.connect(self.accept) # type:ignore
         self.btn_cancel.clicked.connect(self.reject) # type:ignore
 
-        # 调整窗口自适应图片大小，并设置最大限制以防超出显示器
-        self.resize(min(800, w + 30), min(600, h + 60))
+        # 调整窗口自适应图片大小：★ 第 16 次修改 —— 上限按**屏幕可用区域**算，
+        #   避免大图+小屏时窗口超出屏幕（原来写死 800×600）。
+        try:
+            scr = QApplication.desktop().availableGeometry()
+            max_w = max(320, int(scr.width() * 0.9))
+            max_h = max(280, int(scr.height() * 0.9))
+        except Exception:
+            max_w, max_h = 800, 600
+        self.resize(min(max_w, w + 30), min(max_h, h + 60))
+        # ★ 批次7 目标1-M1a 第 2 次修改（用户 2026.12.4）：点「绘制」后 ROI 参数区显隐会改变
+        #   窗口尺寸（之前修过又复发）。这里把初始尺寸记下来当**最小尺寸** ⇒ ROI 区怎么显隐
+        #   都不会把窗口缩小或撑宽，用户看到的窗口大小保持不变。
+        self._size0 = (self.width(), self.height())
+        self.setMinimumWidth(max(390, self.width()))
+        self.setMinimumHeight(max(430, self.height()))
+        # ★ 第 16 次修改：窗口尺寸已定稿 ⇒ 在这里**第一次**整图适配
+        #   （再配 showEvent 里的那次兜底：布局定稿发生在 show 时，可能还会微调视口尺寸）
+        try:
+            self.view.fit_to_window()
+        except Exception as exc:
+            sys.stderr.write("ROISelectDialog.fit 失败: %r\n" % (exc,))
+
+    def showEvent(self, event):
+        """★ 第 17 次修改：show 之后布局才定稿 ⇒ 再适配一次（幂等、开销极小）。
+
+        用户要求「**每次打开框选工具都显示整幅图**」⇒ 每次 show 都 fit。
+        （第 16 次这里还有「用户手动滚轮放大过就不适配」的分支；滚轮缩放需求取消后已删。）
+        """
+        super().showEvent(event)
+        try:
+            self.view.fit_to_window()
+        except Exception as exc:
+            sys.stderr.write("ROISelectDialog.showEvent.fit 失败: %r\n" % (exc,))
 
     def get_roi(self):
         """获取画布上框选的坐标 (x, y, w, h)"""
@@ -287,6 +389,17 @@ class LineParamsDialog(QDialog):
             roi_group_layout.addWidget(self.roi_rows_widget)
             roi_group_layout.addWidget(self.roi_buttons_widget)
             roi_group_layout.addWidget(self.roi_params_widget)
+            # ★ 第 4 次修改（用户 2026.12.4 报「框选按钮上方一大片空白」）：
+            #   根因 = 「ROI区域」这个 groupBox 会被**外层布局拉高**，而这里没有弹簧时，
+            #   QVBoxLayout 会把"多余的高度"**分散到各 item 之间** ⇒ 按钮被推到中间，
+            #   上方留出 230px 空白（实测）。加一根**底部弹簧**把多余高度全吃在底部，
+            #   三块就紧贴顶部排列（按钮上方不再有空白）。
+            #   ★ 同时这也让「继承 ↔ 绘制」切换时**按钮位置基本不动**（尺寸稳定）。
+            roi_group_layout.addStretch(1)
+            # ★ 第 4 次修改：**在动任何显隐之前**把行组的原始高度记成基线
+            #   （否则第一次 showEvent 里布局已定稿时它已经收缩了，基线就取小了 ⇒
+            #   「继承 / 绘制」切换时按钮位置仍会跳，实测跳 63px）。
+            self._rows_h_base = self.roi_rows_widget.height() or self.roi_rows_widget.sizeHint().height()
 
         # 获取滑动条（即位置修正右边的左右移动条）
         self.pos_correction_slider = self.ui.findChild(QSlider, "pos_correction_slider")
@@ -315,6 +428,13 @@ class LineParamsDialog(QDialog):
         if self.btn_select:
             self.btn_select.clicked.connect(self.on_select_click)
 
+        # ★ 批次7 目标1-M1a 第 3 次修改（用户 2026.12.4）：「沿用上游」按钮 ——
+        #   位置在「框选」与「ROI参数」之间（.ui 里已加 btn_use_upstream）。
+        #   作用：把上游节点的 ROI 框一键复制过来（覆盖当前框，之后可再微调）。
+        self.btn_use_upstream = self.ui.findChild(QPushButton, "btn_use_upstream")
+        if self.btn_use_upstream:
+            self.btn_use_upstream.clicked.connect(self.on_use_upstream)
+
         # 界面初始化与事件绑定
         self.roi_params_widget.setVisible(True) # 控件是否可见，用于选择继承时隐藏 XYWH 部分
         self.btn_roi_toggle.setText("ROI参数 ▲") # 设置 "ROI参数" 这个按钮的箭头形式
@@ -334,6 +454,28 @@ class LineParamsDialog(QDialog):
             self.btn_ok.clicked.connect(self.on_ok) #确定按钮
         if self.btn_cont:
             self.btn_cont.clicked.connect(self.on_cont_click) # 连续执行按钮
+
+        # ★ 批次7 目标1-M1a 第 17 次修改（用户 2026.12.4 实测）：
+        #   用户原话：「我输入 ROI 参数后点击回车键（ENTER），**会自动触发框选按钮**，
+        #   并会取消这一次输入的参数值，这对使用习惯有很大的影响。现在需要取消触发框选按钮的作用。」
+        #   根因：Qt 里 QPushButton 放进 QDialog 后 **autoDefault 默认是 True**
+        #   ⇒ 「谁有焦点，按回车就激活谁」⇒ 焦点停在「框选」上时按回车 = 点了「框选」✗
+        #   （改前探针实测：pushButton / btn_use_upstream / btn_roi_toggle /
+        #     btn_run / btn_cont / btn_ok **六个按钮全是 autoDefault=True**）
+        #   改法：**所有按钮一律关掉 autoDefault，并且不设任何默认按钮** ⇒
+        #   回车不会被任何按钮截走，微调框里的值正常提交（interpretText → valueChanged 夹回范围）。
+        #   ★ 故意**不**把「确定」设成默认按钮：那样回车 = 连续执行 + 关窗，是新的"手滑"风险。
+        for _btn_name in ("btn_select", "btn_use_upstream", "btn_roi_toggle",
+                          "btn_run", "btn_cont", "btn_ok"):
+            _btn = getattr(self, _btn_name, None)
+            if _btn is None:
+                continue
+            try:
+                _btn.setAutoDefault(False)
+                _btn.setDefault(False)
+            except AttributeError:
+                # 不是 QPushButton（例如 QToolButton）就没有这两个接口，跳过即可
+                continue
 
 
         # 获取运行参数中的控件
@@ -395,6 +537,42 @@ class LineParamsDialog(QDialog):
             #   把原本的布局撑变形（截图里：提示在上、参数被挤到下面、中间空一大块）。
             #   用 Maximum 策略 + 把它放在那一列的**最后**，参数行就保持原样，提示贴在它们下面。
             self.validate_hint.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        # ★ 第 6 次修改（用户 2026.12.4）：基本参数页「框选」下方新增的提示标签
+        self.hint_basic = self.ui.findChild(QLabel, "hint_basic")
+        if self.hint_basic is not None:
+            self.hint_basic.setWordWrap(True)
+            self.hint_basic.setVisible(False)
+            # ★ 第 7 次修改（用户 2026.12.4 报「提示跑到 GroupBox 外面」）：
+            #   根因（实测）= hint_basic 在 .ui 里是「基本参数」页的**顶层子控件**，与
+            #   「图像输入 / ROI区域」两个 GroupBox 平级 ⇒ 于是显示在 ROI区域 外面下方 ✗
+            #   修法（两段）：
+            #     ① `.ui` 里把 hint_basic 改成 **groupBox_2 的子控件**（祖先链含 groupBox_2）；
+            #     ② 这里把它**插进 roi_group_layout 的 index=3**（顺序 = rows(0) /
+            #        buttons(1) / params(2) / **hint(3)** / 底部弹簧）
+            #   ★ 第 8 次修改（用户 2026.12.4）：「提示放到 XYWH **下方**」
+            #     —— 原来插在 index=2（XYWH 之前）⇒ 提示一出现就把 XYWH **往下挤**，
+            #     参数位置跟着变 ✗ ⇒ 改到 XYWH **之后**：提示只会**往下长**，
+            #     X/Y/W/H 的 y 坐标**完全不动** ✓
+            #   ★ 只用 insertWidget（同一父控件内换布局层），**不做跨控件 reparent**
+            #     —— 运行时 reparent 会引发 0xC0000409 析构崩溃（本项目实测过）。
+            if self.roi_group_box is not None and self.roi_group_box.layout() is not None:
+                self.roi_group_box.layout().insertWidget(3, self.hint_basic)
+        # ★★ 第 12 次修改（2026.12.4）：ROI 参数区换成**单一 QGridLayout**（.ui 里 `gridLayout_roi`）。
+        #   ★ 为什么必须换布局：原来是**两个独立的 QHBoxLayout**（第 1 行 X/Y、第 2 行 W/H），
+        #     两行列宽**互不相干** ⇒ 一行里"标签宽度差 1px"就会让另一行的框错位；
+        #     而且每行各自带 stretch ⇒ 窗口一变宽，两行按各自比例拉伸 ⇒ 错位更明显 ✗
+        #   ⇒ 换成**一个 2×4 网格**：列宽由两行共享 ⇒ X 与 W 天然同列、Y 与 H 天然同列 ✓
+        #     （列 4 是起吸宽作用的 spacer，见 .ui 里的 `roi_grid_spacer`）
+        self._roi_grid = self.ui.findChild(QGridLayout, "gridLayout_roi")
+        # ★★ 第 12 次修改（2026.12.4）：布局固化改成**DPI 无关**的一套实现。
+        #   ★ 删掉的旧做法（前 9~11 轮，全部已证伪，见日志「清理清单」）：
+        #     · 标签 `setFixedSize(17, h)` / 微调框 `setFixedSize(87, 28)`——**写死像素**；
+        #       用户真机是 **125% 缩放**（DPI=120），字体与控件放大 25% ⇒ 写死的值装不下 ✗
+        #     · 微调框 `QSizePolicy.Ignored`——该策略允许压到 0 宽 ⇒ 圆形状下 R 的框被压没 ✗
+        #     · 两个独立 QHBoxLayout——两行列宽互不相干 ⇒ 天然会错位 ✗
+        #   ⇒ 现在只保留一套 `_apply_roi_layout()`：尺寸由 `sizeHint()` / 字体度量派生、
+        #     对齐靠**网格的列**（两行共享）、空余宽度全吃在第 4 列 spacer。
+        self._apply_roi_layout()
         self._show_validate_hint(None, None)          # 初始隐藏
         # ★ 微调框挪到紧挨标签（用户 2026.10.7 要求）；通用窗口在生成动态行之后会再调一次
         self._tighten_param_rows()
@@ -496,12 +674,10 @@ class LineParamsDialog(QDialog):
             default_h = 480
 
             if self.main_window:
-                input_frame = None
-                if self.node is not None and hasattr(self.main_window, "_node_input_frame"):
-                    input_frame = self.main_window._node_input_frame(self.node)
-                if input_frame is None:
-                    # 追不到上游（比如起点节点自己）：退回"主窗口当前图"
-                    input_frame = self.main_window.current_static_image
+                # ★ 2b（2026.12.4）：改用「逐级求值」的输入图 —— 裁剪 / 缩放 / 旋转会改图像
+                #   尺寸，老 `_node_input_frame()` 追到起点就停，会让下游的 ROI 默认宽高
+                #   与真实输入图对不上（用户实测报的"裁剪/缩放后 ROI 坐标错位"）。
+                input_frame = _node_preview_frame(self.main_window, self.node)
                 if input_frame is not None:
                     h, w = input_frame.shape[:2]
                     default_w, default_h = w, h
@@ -527,19 +703,35 @@ class LineParamsDialog(QDialog):
             saved_shape = params.get("roi_shape", "矩形")
             self.shape_combo.setCurrentText(saved_shape)
 
-            # 读取并恢复"ROI创建"的选择：绘制 = 手动画 ROI；继承 = 用上游结果的包围盒当 ROI
-            # 默认"继承上游"（用户 2026.10.5 要求）；方案里明确存过 False 的才回到"绘制"
+            # ★ 批次7 目标1-M1a 第 3 次修改（用户 2026.12.4）：ROI 语义重构
+            #   「继承」= 全图（不再复制上游的框）；「绘制」= 自己框，且**自动带上游 ROI 初值**。
             if params.get("roi_inherit", True):
-                self.roi_inherit.setChecked(True)
+                # 老方案里存过 roi_inherit=True（旧语义=复制上游框）⇒ 迁移成「绘制 + 上游初值」
+                # ★ 第 4 次修改：_upstream_roi_box() 现在返回 (box, 来源节点名) 两元组
+                legacy, _legacy_src = self._upstream_roi_box()
+                if legacy is not None:
+                    self._fill_roi_spins(legacy)
+                    self.roi_draw.setChecked(True)
+                    self._legacy_inherit_migrated = True
+                else:
+                    self.roi_inherit.setChecked(True)
             else:
                 self.roi_draw.setChecked(True)
+                # 新节点（从没存过 ROI 坐标）⇒ 用上游 ROI 当初值；没有就保持整图默认
+                if not any(k in params for k in ("roi_x", "roi_y", "roi_w", "roi_h")):
+                    upstream_box = self._upstream_roi_box()
+                    if upstream_box is not None:
+                        self._fill_roi_spins(upstream_box)
 
             # 读取并恢复"继承"时向外扩的像素数（默认 0 = 与上游完全重合）
             if self.spin_roi_margin:
                 self.spin_roi_margin.setValue(params.get("roi_margin", 0))
 
-            # 读取并恢复"继承自"（默认继承上游的 ROI 框）
-            self._set_roi_source_to_ui(params.get("roi_source", "roi"))
+            # ★ 第 16 次修改：ROI 阈值按**输入图尺寸**设（静默夹紧，无提示）
+            self._apply_roi_soft_limits(default_w, default_h)
+
+            # ★ 批次7 目标1-M1a 第 3 次修改：「继承自」（roi_source）已废弃
+            #   —— 继承已 = 全图，两档（ROI 框 / 结果外接框）没有意义，控件也不再显示。
 
             # 加载运行参数到界面
             self.spin_canny_low.setValue(params.get("canny_low", 50))
@@ -564,6 +756,247 @@ class LineParamsDialog(QDialog):
     #   ③ 在 `valueChanged`（只在**提交**时来：回车 / 失焦 / 点箭头 / interpretText）里夹回真范围。
     # 真范围存在控件自己的动态属性 `_soft_min` / `_soft_max` 上，任何窗口都能复用这一套。
     # ------------------------------------------------------------------
+
+    # ------------------------------------------------------------------
+    # ★ 批次7 目标1-M1a 第 3 次修改：ROI 语义重构的配套方法
+    #   「继承」= 全图；「绘制」自动带上游初值；「沿用上游」按钮一键复制上游框。
+    # ------------------------------------------------------------------
+    def _upstream_roi_box(self):
+        """取「上游节点」的 ROI 框 (x, y, w, h) 和来源节点名；拿不到返回 (None, None)。
+
+        ★ 第 4 次修改（用户 2026.12.4 拍板）：原来**只看紧邻的上一个节点** ⇒ 那一个要是
+          「继承」（= 全图，没框）就拿不到东西，可用户想复用的往往是**上一次真正框过的那块**。
+          改成：**沿上游链往上找第一个「绘制」且有有效框的祖先节点**。
+
+        ★ 两条约束（否则会拿到坐标系对不上的框）：
+          1. 遇到**改尺寸**的节点（裁剪 / 缩放或旋转且「ROI 处理方式=裁出」）就**停** ——
+             它之后的框是按另一套尺寸坐标算的，挪到当前图上没意义；
+          2. 静态读取（只读 node.params），不依赖引擎那一轮的 roi_info。
+        """
+        if self.node is None or self.main_window is None:
+            return None, None
+        try:
+            candidates = self._candidate_sources()
+        except Exception:
+            candidates = []
+        # 优先用「图像源」绑定指定的那个上游排在最前（和引擎取图一致）
+        bound = getattr(self.node, "input_source", None)
+        if isinstance(bound, (tuple, list)) and bound and bound[0] == "uid":
+            for cand in candidates:
+                if getattr(cand, "_undo_uid", None) == bound[1]:
+                    candidates = [cand] + [c for c in candidates if c is not cand]
+                    break
+        for cand in candidates:
+            if self._node_changes_size(cand):
+                # 改尺寸的节点之后，坐标系已经不是当前图的了 ⇒ 到此为止
+                break
+            params = getattr(cand, "params", None) or {}
+            # 它自己是「继承」⇒ 没框，继续往上一层找
+            if params.get("roi_inherit", True):
+                continue
+            try:
+                x = int(params.get("roi_x", 0) or 0)
+                y = int(params.get("roi_y", 0) or 0)
+                w = int(params.get("roi_w", 0) or 0)
+                h = int(params.get("roi_h", 0) or 0)
+            except (TypeError, ValueError):
+                continue
+            if w <= 0 or h <= 0:
+                continue
+            self._last_upstream_shape = params.get("roi_shape") or "矩形"
+            return (x, y, w, h), getattr(cand, "name", "")
+        return None, None
+
+    @staticmethod
+    def _node_changes_size(node):
+        """这个节点会不会改变图像尺寸（裁剪，或缩放/旋转选了「裁出」）。"""
+        from core.NodeRegistry import get_spec
+        spec = get_spec(getattr(node, "name", ""))
+        ui_cap = (getattr(spec, "ui", None) or {}) if spec is not None else {}
+        if ui_cap.get("roi") == "draw_sync":
+            return True
+        params = getattr(node, "params", None) or {}
+        for key in ("zoom_roi_mode", "rot_roi_mode"):
+            if str(params.get(key, "")).startswith("裁出"):
+                return True
+        return False
+
+    def _fill_roi_spins(self, box):
+        """把 (x, y, w, h) 填进四个计数框（只在控件存在时填）。
+
+        ★★ 第 12 次修改（2026.12.4，用户口径「可能是在传数据时导致的布局错位」）：
+          这里原来直接 `setValue` ⇒ 每个框都会发 `valueChanged` ⇒ 被
+          `_clamp_soft_range` 接住、可能**再 setValue 一次**（夹回真范围）
+          ⇒ 于是"填一次值"会引发**两次**数值提交 + 布局重算
+          ⇒ 框的位置在"刚创建 / 连线后 / 沿用上游后"三态之间漂移 ✗
+          （用户实测：**不框选、只用原图 ROI 尺寸也会错位** —— 与"框"无关，就是填值引起的 ✓）
+          ⇒ 修法：**填值期间 `blockSignals(True)`**（try/finally 保证复位），
+            填完**只统一走一次** `_apply_roi_layout()`。
+        """
+        x, y, w, h = box
+        pairs = ((getattr(self, "spin_roi_x", None), x),
+                 (getattr(self, "spin_roi_y", None), y),
+                 (getattr(self, "spin_roi_w", None), w),
+                 (getattr(self, "spin_roi_h", None), h))
+        _blocked = []
+        try:
+            for widget, _v in pairs:
+                if widget is not None:
+                    widget.blockSignals(True)
+                    _blocked.append(widget)
+            for widget, value in pairs:
+                if widget is not None:
+                    widget.setValue(int(value))
+        finally:
+            for widget in _blocked:
+                widget.blockSignals(False)
+        if getattr(self, "shape_combo", None) is not None:
+            self._update_shape_layout(self.shape_combo.currentText())
+        self._apply_roi_layout()
+
+    def on_use_upstream(self):
+        """「沿用上游」按钮：把**上游链上最近一块真正框过的 ROI** 复制到四个计数框，并切到「绘制」。
+
+        ★ 第 4 次修改：提示语**改用 `_show_info_hint()`** —— 原来把一句话塞给
+          `_show_validate_hint(corrections, errors)` 的 `corrections`（那是 list！），
+          于是 `"；".join("上游没有…")` **把这个字符串逐字拼**，界面上显示成
+          「上；游；没；有；可；沿；用…」（用户实机截图报的 bug）。
+        """
+        box, src = self._upstream_roi_box()
+        if box is None:
+            self._show_info_hint("上游链上没有可沿用的 ROI 框（都是「继承」或没框）")
+            return
+        self._show_info_hint(None)
+        # 切到「绘制」再填值：顺序反了会被 _update_roi_params_visibility 覆盖
+        if getattr(self, "roi_draw", None) is not None:
+            self.roi_draw.setChecked(True)
+        # ★ 第 6 次修改（用户拍板）：沿用上游时**形状也一起强制同步**（不做矩形↔圆换算）。
+        #   ★ 必须先设形状、再填数值 —— 形状切换会重建/隐藏第 4 个框，顺序反了会填进隐藏的框。
+        shape = getattr(self, "_last_upstream_shape", None)
+        if shape and getattr(self, "shape_combo", None) is not None:
+            self.shape_combo.setCurrentText(shape)
+        self._fill_roi_spins(box)
+        # ★ 第 6 次修改：提示里带**形状**（用户要求沿用上游时形状也一起同步）
+        # ★ 第 8 次修改（用户 2026.12.4）：「ROI 为圆时黄字显示有 4 个参数，不应该 3 个吗
+        #   （X,Y,R）」⇒ 按形状拼文案：圆只列 3 个、矩形列 4 个 ✓
+        shape_txt = shape or "矩形"
+        if shape_txt == "圆":
+            self._show_info_hint("已沿用「%s」的 ROI（圆）：(%d, %d, %d)"
+                                 % (src or "上游节点", box[0], box[1], box[2]))
+        else:
+            self._show_info_hint("已沿用「%s」的 ROI（矩形）：(%d, %d, %d, %d)"
+                                 % (src or "上游节点",
+                                    box[0], box[1], box[2], box[3]))
+
+    def _show_info_hint(self, text):
+        """在参数校验提示行里显示一句**普通提示**（黄字），传 None 表示清掉。
+
+        ★ 与 `_show_validate_hint(corrections, errors)` 的区别：那个收 list、内部会
+          `"；".join(...)`；这个收**一整句字符串**，直接 setText —— 用于「沿用上游」
+          这类操作反馈，避免"字符串被逐字 join"的 bug。
+        """
+        # ★ 第 6 次修改（用户 2026.12.4）：信息提示改到「基本参数」页「框选」下方
+        #   （hint_basic）；运行参数页那份 validate_hint 不再显示信息提示。
+        label = getattr(self, "hint_basic", None) or getattr(self, "validate_hint", None)
+        if label is None:
+            return
+        if not text:
+            label.clear()
+            label.setVisible(False)
+            if hasattr(self, "_pin_roi_layout"):
+                self._pin_roi_layout()
+            return
+        label.setText(str(text))
+        label.setStyleSheet("color: #8a6d00;")
+        label.setVisible(True)
+        # ★ 第 10 次修改：提示显隐会改 sizeHint ⇒ 可能引发重排 ⇒ 显完再固化一次
+        if hasattr(self, "_pin_roi_layout"):
+            self._pin_roi_layout()
+
+    def showEvent(self, event):
+        """★ 修「点绘制后窗口变宽」（批次7 目标1-M1a 第 3 次修改）。
+
+        ★ 第一版把宽度 setFixedWidth 锁死 ⇒ **反而把窗口撑宽**（实测「取反」窗口从 260 顶到 327，
+          多个通用窗口宽度也不一致了 ⇒ 被 dsh_roi_default_check 的宽度判据抓到）。
+        ⇒ 改成"**不锁窗口、只让 ROI 参数区不再撑宽窗口**"：给它和子控件 `setMinimumWidth(0)`
+          + `Ignored` 水平策略（见 _loosen_roi_params_width）。窗口宽度回到由内容自然决定。
+        """
+        super().showEvent(event)
+        # ★ 第 8 次修改（2026.12.4）：**合并两个 showEvent** —— 本类原来有**两个**
+        #   `def showEvent`（一个在 ROI 能力那段之前、一个在其后），**后者把前者整个覆盖**
+        #   ⇒ 前一个里的 `_loosen_roi_params_width()` / retainSizeWhenHidden /
+        #   高度预留**全都没生效过** ✗（诊断实证：`_hint_height_reserved` 一直是 None）
+        #   ⇒ 现在合并成这一个，顺序 = 能力声明 → 不顶宽 → 保留占位 → 预留提示高度。
+        try:
+            self._apply_roi_caps()
+        except Exception as exc:
+            # ★ 别静默吞（教训：except 吞 NameError 会伪装成"没生效"）
+            import sys as _sys
+            _sys.stderr.write("showEvent._apply_roi_caps 失败: %r\n" % (exc,))
+        self._loosen_roi_params_width()
+        # ★ M1a 第 5 次修改（2026.12.4）：被隐藏时**保留占位尺寸**，
+        #   否则「继承 / 绘制」两态的最小宽高不同 ⇒ 窗口尺寸跳变。
+        for _nm in ("roi_params_widget", "roi_buttons_widget"):
+            _w = self.ui.findChild(QWidget, _nm)
+            if _w is not None:
+                _sp = _w.sizePolicy()
+                _sp.setRetainSizeWhenHidden(True)
+                _w.setSizePolicy(_sp)
+        # ★ 第 8 次修改（用户 2026.12.4）：提示行挪到 XYWH **下方**之后，提示一出现
+        #   仍会把窗口**拉长**。用户原话：「如果位置太长导致窗口会被拉长的话，可以把
+        #   窗口的初始大小设置长一点，这样出现文字时就不会导致窗口变形」
+        #   ⇒ 打开时**一次性**把高度预留出「提示两行字」的位置。
+        #   ★ 不用 setFixedHeight 硬锁（历轮锁尺寸都被带偏过：撑宽 / 高度漂移）。
+        #   ★★ **不要用 QTimer.singleShot(0, ...) 来实现**：实测无头下那次 0ms 回调
+        #     **根本没被触发**（诊断：showEvent 走到了、`_reserve_hint_height` 一次没调）
+        #     ⇒ 直接在这里按 `sizeHint()` 算目标高度，**不依赖定时器** ✓
+        if not getattr(self, "_hint_height_reserved", False):
+            self._hint_height_reserved = True
+            if getattr(self, "hint_basic", None) is not None:
+                _need = self.sizeHint().height() + 36    # 提示两行（10pt 字 + 行距）
+                if self.height() < _need:
+                    self.resize(self.width(), _need)
+        # ★ 第 10 次修改（2026.12.4）：**「连线后再打开窗口」走的就是这个入口** ——
+        #   用户报此时 X/Y 框会错位。上面 `_apply_roi_caps` / `_loosen_roi_params_width`
+        #   都会重设 sizePolicy ⇒ 前面 `__init__` 里那次固化被抹掉 ✗
+        #   ⇒ 在这里（所有重排动作之后）再固化一次，宽高都已 setFixedSize ⇒ 不会再动 ✓
+        if hasattr(self, "_pin_roi_layout"):
+            self._pin_roi_layout()
+
+    def _reserve_hint_height(self):
+        """★ 第 8 次修改：一次性把窗口高度**预留**出「提示行两行字」的位置（幂等）。
+
+        ★ 现在由 `showEvent` 直接算（不依赖定时器）；这个方法留作**外部手动补偿**用
+          （例如主窗口加载完图、调过 `refresh_size()` 之后想再对齐一次）。
+        """
+        if getattr(self, "_hint_height_reserved", False):
+            return
+        if getattr(self, "hint_basic", None) is None:
+            return
+        if self.height() <= 0:
+            return
+        _need = self.sizeHint().height() + 36
+        if self.height() < _need:
+            self.resize(self.width(), _need)
+        self._hint_height_reserved = True
+
+    def _loosen_roi_params_width(self):
+        """★ 第 12 次修改（2026.12.4）：**只保留「隐藏时保留占位」这一件事**（幂等）。
+
+        ★ 这里删掉了前几轮的两套错误做法（见日志「清理清单」）：
+          · `QSizePolicy.Ignored`（给 roi_rows_widget / roi_buttons_widget 及其子控件）——
+            该策略允许把控件**压到 0 宽**，实测圆形状下 R 的数值框被压成 0×28、界面上看不见 ✗
+          · 给 spin 设 `setMinimumWidth(max(60, sizeHint))` + 固定策略 —— **60 是写死像素** ✗
+        ⇒ 现在**只做 retainSizeWhenHidden**：让「继承 / 绘制」两态的最小宽高一致
+          （否则整块隐藏后窗口会缩、切换时尺寸跳变）。
+          宽度是否顶宽由 `_apply_roi_layout()` 里"把 spin 宽度上限压到 sizeHint"来控制 ✓
+        """
+        for _nm in ("roi_params_widget", "roi_buttons_widget", "roi_rows_widget"):
+            _w = self.ui.findChild(QWidget, _nm)
+            if _w is not None:
+                _sp = _w.sizePolicy()
+                _sp.setRetainSizeWhenHidden(True)
+                _w.setSizePolicy(_sp)
     def _apply_soft_range(self, widget):
         """把一个数值控件改成"软范围"（幂等：同一个控件只装一次）"""
         if not isinstance(widget, (QSpinBox, QDoubleSpinBox)):
@@ -597,13 +1030,91 @@ class LineParamsDialog(QDialog):
         if low is None or high is None:
             return
         if value < low or value > high:
-            widget.setValue(max(low, min(high, value)))
+            # ★ 第 12 次修改：夹回去时**屏蔽信号** —— 否则会再发一次 valueChanged，
+            #   让"填值 / 提交"引发二次布局重算（实测会把 ROI 参数框顶偏）。
+            widget.blockSignals(True)
+            try:
+                widget.setValue(max(low, min(high, value)))
+            finally:
+                widget.blockSignals(False)
 
     def _soft_range_all(self):
         """把窗口里**所有**数值控件都改成软范围（.ui 里的 + 运行时动态生成的，都会被子类再调一次）"""
         for cls in (QSpinBox, QDoubleSpinBox):
             for widget in self.ui.findChildren(cls):
                 self._apply_soft_range(widget)
+
+    # ------------------------------------------------------------------
+    # ★ 第 16 次修改（用户 2026.12.4）：ROI 参数的**阈值**
+    #
+    # 用户原话：「ROI参数的设置没有阈值，需要添加一个阈值，(X,Y)最小为(0,0)，负数时
+    #   自动纠正为0。0。(W,H)最大为图片的尺寸，大于时自动纠正为最大值，同时还需要
+    #   保证不为负值。调整后不需要使用黄字提醒或者其他提醒。」
+    #   ⇒ 做法：把 X/Y 的软范围夹成 [0, 图宽-1]，W/H 夹成 [0, 图宽/高]，
+    #     **静默夹紧**（复用 `_clamp_soft_range`，不加任何提示文字）。
+    #   ★ 只动 ROI 这 4 个控件，不碰其它参数的软范围机制（那是全局的）。
+    #   ★ 尺寸来源 = 本节点**输入图**（2b 的逐级求值，注释见 `_load_params`）。
+    # ------------------------------------------------------------------
+    def _apply_roi_soft_limits(self, img_w=None, img_h=None):
+        """按「本节点输入图的尺寸」设置 ROI 四个参数的阈值（静默，无提示）。
+
+        · X / Y：最小 0（负数自动纠正为 0）、最大 图宽-1 / 图高-1
+        · W / H：最小 0（**0 仍表示"到边缘"，这是既有语义**）、最大 图宽 / 图高
+        · 圆的第三个框是半径 R ⇒ 上限取 max(图宽, 图高)
+        """
+        try:
+            iw, ih = int(img_w), int(img_h)
+        except (TypeError, ValueError):
+            return
+        if iw <= 0 or ih <= 0:
+            return
+        # 记下来：换形状时（R 的上限不同）要重算一次
+        self._roi_img_size = (iw, ih)
+        try:
+            shape_text = self.shape_combo.currentText()
+        except Exception:
+            shape_text = ""
+        plan = (
+            ("spin_roi_x", 0, max(0, iw - 1)),
+            ("spin_roi_y", 0, max(0, ih - 1)),
+            ("spin_roi_w", 0, max(iw, ih) if shape_text == "圆" else iw),
+            ("spin_roi_h", 0, ih),
+        )
+        for name, low, high in plan:
+            box = getattr(self, name, None)
+            if box is None:
+                continue
+            if not box.property("_soft_ready"):
+                # 还没装软范围就先装（幂等），保证下面写属性有效
+                self._apply_soft_range(box)
+            # ① 先把控件**自身的宽范围**放宽，保证能装下新的上下限
+            #    （否则 setValue(上限) 会被 validator 截断）
+            span = max(abs(high), 1) * 2
+            try:
+                hard_lo = min(int(box.minimum()), low - 1)
+                hard_hi = max(int(box.maximum()), high + span)
+                box.blockSignals(True)
+                try:
+                    box.setRange(hard_lo, hard_hi)
+                finally:
+                    box.blockSignals(False)
+            except Exception as exc:
+                sys.stderr.write("_apply_roi_soft_limits.setRange 失败: %r\n" % (exc,))
+            # ② 真范围写进动态属性 ⇒ `_clamp_soft_range` 生效
+            box.setProperty("_soft_min", low)
+            box.setProperty("_soft_max", high)
+            # ③ 当前值越界就**静默**夹回（用户要求：不需要任何提示）
+            try:
+                cur = int(box.value())
+                fixed = max(low, min(high, cur))
+                if fixed != cur:
+                    box.blockSignals(True)
+                    try:
+                        box.setValue(fixed)
+                    finally:
+                        box.blockSignals(False)
+            except Exception as exc:
+                sys.stderr.write("_apply_roi_soft_limits.clamp 失败: %r\n" % (exc,))
 
     def _commit_number_edits(self):
         """
@@ -636,9 +1147,7 @@ class LineParamsDialog(QDialog):
             if self.spin_roi_margin:
                 self.node.params["roi_margin"] = self.spin_roi_margin.value()
 
-            # 保存"继承自"（roi = 上游的 ROI 框 / result = 上游检出的结果外接框）
-            if self.combo_roi_source:
-                self.node.params["roi_source"] = self._roi_source_from_ui()
+            # ★ 批次7 目标1-M1a 第 3 次修改：「继承自」已废弃，不再写入 roi_source
 
             # 顺手把图像源绑定也存一次（正常情况下下拉框一变就已经存过了）
             self._save_input_source()
@@ -920,14 +1429,22 @@ class LineParamsDialog(QDialog):
         return False
 
     def on_cont_click(self):
-        """点击'连续执行'按钮时触发：按完整的流程图顺序执行"""
+        """点击'连续执行'按钮时触发：按完整的流程图顺序执行。
+
+        ★ 批次7 目标1-M1a 第 7 次修改（2026.12.4）：**改成返回 True/False**（原来无返回值）。
+          原因：`on_ok()` 写的是 `if self.on_cont_click(): self.accept()`，
+          而它原来 `return` 什么都不返回 ⇒ 永远 falsy ⇒ **点「确定」执行了但窗口不关** ✗
+        返回约定（与 `on_step_click` 对齐）：
+          True  = 这一轮确实执行了 ⇒ 「确定」可以关窗
+          False = 被拦截（ROI 全 0）或执行失败 ⇒ 窗口保持不关
+        """
         self._update_params()  # 先保存当前UI中的参数
         self._validate_params()  # ★ 再跑一遍参数校验（批次4 目标4）：纠正 + 把结果显示出来
 
         # 拦截无效的 ROI 区域，即ROI区域全为0时弹出小窗口警告，避免代码出错
         if self.spin_roi_w.value() == 0 or self.spin_roi_h.value() == 0:
             QMessageBox.warning(self, "提示", "请输入ROI区域！")
-            return
+            return False
 
         if self.main_window:
             main_window = self.main_window
@@ -940,25 +1457,41 @@ class LineParamsDialog(QDialog):
                 if main_window.run_flow_continuous():
                     # 更新检查到的直线的数量
                     self.update_result_count(main_window.last_detected_data)
+                    return True
+                # 没有图、流程里也没有可用的图片源：run_flow_continuous 已经弹过提示，窗口保持不关
+                return False
 
             # 视频 / 摄像头连续执行（老行为）
-            else:
-                # 告诉主窗口切换为"连续执行"状态
-                main_window.video_processing_mode = "continuous"
-                main_window.video_step_node = None
-                # 主动触发刷新一帧画面，恢复完整的流程图检测
-                main_window.update_frame()
+            # 告诉主窗口切换为"连续执行"状态
+            main_window.video_processing_mode = "continuous"
+            main_window.video_step_node = None
+            # 主动触发刷新一帧画面，恢复完整的流程图检测
+            main_window.update_frame()
+            return True
+
+        # 没有主窗口（纯探针场景）：不算成功
+        return False
 
     def on_ok(self):
-        """点击确定：执行一次单步检测并关闭配置窗口"""
-        if self.on_step_click():
-            # 点击确定时，先执行一遍单步检测
-            self.accept()  # 然后关闭当前的配置窗口
+        """点击确定：执行一次**连续执行**并关闭配置窗口。
+
+        ★ 批次7 目标1-M1a 第 6 次修改（用户 2026.12.4 拍板）：原来是「单步执行」，
+          用户实测「按连续执行调试，点确定却变成单步，还得再点一次连续执行」⇒ 改成连续执行。
+          ★ 「执行」「连续执行」两个按钮各自的语义**不变**。
+        """
+        if self.on_cont_click():
+            self.accept()
 
 
 
     def toggle_roi_params(self):
-        """点击"ROI参数"这个按钮后触发，切换 "ROI参数" 区域的展开与折叠状态，并同步修改按钮图标"""
+        """点击"ROI参数"这个按钮后触发，切换 "ROI参数" 区域的展开与折叠状态，并同步修改按钮图标
+
+        ★ 批次7 目标1-M1a 第 2 次修改：算子声明 ui["roi"] 为 draw_sync / none 时，X/Y/W/H 不该出现
+          ⇒ 这个按钮本来就是隐藏的，这里再兜一道，防止别处调用把它放出来。
+        """
+        if self._roi_cap() in ("draw_sync", "none"):
+            return
         # 获取当前参数区域 XYWH 是否处于可见状态，True表示可见，False表示不可见
         current_visible = self.roi_params_widget.isVisible()
         # 取反，可见变隐藏，隐藏变可见
@@ -1006,8 +1539,98 @@ class LineParamsDialog(QDialog):
         if self.combo_roi_source:
             self.combo_roi_source.setVisible(visible)
 
+    def _roi_cap(self):
+        """读算子声明的 UI 能力：spec.ui["roi"]（缺省 = full）"""
+        spec = getattr(self, "spec", None)
+        ui = getattr(spec, "ui", None) or {}
+        return ui.get("roi", "full") or "full"
+
+    def _apply_roi_caps_on_show(self):
+        """★ 窗口真正显示时再应用一次 UI 能力声明（由 `showEvent` 调用）。
+
+        原因（2026.12.4 实测）：__init__ 期间调用 `_apply_roi_caps` 之后，
+        `_load_params()` 里又把 `roi_inherit/roi_draw` 的勾选恢复了一遍 ⇒ 触发
+        `_update_roi_params_visibility()`，把「外扩 / 继承自」两行又放了出来、
+        「绘制」的勾选也被改回去。这里在 show 之后最后兜一次，保证用户看到的
+        就是声明要求的样子（幂等，随便调）。
+
+        ★ 第 8 次修改（2026.12.4）：**本方法原来是第二个 `showEvent`** ——
+        同类里两个 `showEvent` 会让**后者覆盖前者**（前一个里的不顶宽/预留全失效 ✗）。
+        现在改成普通方法，由唯一的 `showEvent` 调用（`_apply_roi_caps` 在那里调）。
+        """
+        try:
+            self._apply_roi_caps()
+        except Exception:
+            pass
+        # ★ 第 4 次修改：show 之后布局才定稿，这里再压一次两块的高度（幂等），
+        #   否则 .ui 里写死的老高度会让「框选」按钮上方留一大片空白。
+
+    def _apply_roi_caps(self):
+        """★ 批次7 目标1-M1a 第 2 次修改：按算子声明的 ui["roi"] 调整「ROI 区域」的控件显隐。
+
+        数据驱动（不在 dialog 里为某个节点写 if）：
+            full      绘制 + 继承上游 + X/Y/W/H（缺省，老算子全是这个）
+            draw_only 只显示「绘制」
+            draw_sync 只显示「绘制 / 框选」（X/Y/W/H 与「继承上游」都藏起来 —— 图像裁剪用）
+            none      整块「ROI 区域」都不显示
+        ★ 非 full 的三种都**强制「绘制」**（因为「继承上游」被隐藏了；否则会继承上游的整图，
+          让"画的框"白画）。
+        """
+        cap = self._roi_cap()
+        if getattr(self, "roi_draw", None) is None:
+            return
+        # 防重入：_apply_roi_caps 里会 setChecked（触发 toggled → _update_roi_params_visibility）
+        if getattr(self, "_in_apply_roi_caps", False):
+            return
+        self._in_apply_roi_caps = True
+        try:
+            self._apply_roi_caps_inner(cap)
+        finally:
+            self._in_apply_roi_caps = False
+
+    def _apply_roi_caps_inner(self, cap):
+        if cap != "full" and not self.roi_draw.isChecked():
+            self.roi_draw.setChecked(True)      # 触发 _update_roi_params_visibility，先摆好默认态
+        self._update_roi_params_visibility()
+        if cap == "full":
+            return
+        # 非 full：藏掉「继承上游」以及它专用的两行（外扩 / 继承自）
+        if getattr(self, "roi_inherit", None) is not None:
+            self.roi_inherit.setVisible(False)
+        self._set_roi_margin_visible(False)
+        self._set_roi_source_visible(False)
+        if cap in ("draw_sync", "none"):
+            # ★ 第 16 次修改（用户 2026.12.4）：「裁剪节点也要有 X/Y/W/H」——
+            #   框选给初值、X/Y/W/H 精调（和「图像平移」等节点完全一样的位置）。
+            #   ⇒ draw_sync **保留** roi_params_widget / btn_roi_toggle；
+            #     只有 "none"（整块 ROI 都不用）才隐藏。
+            if cap == "none":
+                if getattr(self, "roi_params_widget", None) is not None:
+                    self.roi_params_widget.setVisible(False)
+                if getattr(self, "btn_roi_toggle", None) is not None:
+                    self.btn_roi_toggle.setVisible(False)
+            # ★ 第 4 次修改（用户 2026.12.4）：「ROI创建」这一整行也没意义 —— 裁剪只有
+            #   「框了才裁」一种可能，留着单选反而让人以为能选。连它的 label 一起藏。
+            for name in ("label_2", "roi_draw", "roi_inherit"):
+                w = getattr(self, name, None) or self.ui.findChild(QWidget, name)
+                if w is not None:
+                    w.setVisible(False)
+        if cap == "none":
+            for name in ("roi_draw", "btn_select"):
+                w = getattr(self, name, None)
+                if w is not None:
+                    w.setVisible(False)
+
     def _update_roi_params_visibility(self):
         """根据“ROI创建”的单选框状态(绘制 / 继承上游)，控制"框选"按钮、展开按钮与参数区域的显示与隐藏"""
+        # ★ M1a 第 5 次修改（2026.12.4）：两态**宽高一致** —— 隐藏时保留占位尺寸。
+        #   放在本函数入口（每次切换都会调用）⇒ 不会被别处重设 sizePolicy 抹掉。
+        for _nm in ("roi_params_widget", "roi_buttons_widget"):
+            _w = self.ui.findChild(QWidget, _nm)
+            if _w is not None:
+                _sp = _w.sizePolicy()
+                _sp.setRetainSizeWhenHidden(True)
+                _w.setSizePolicy(_sp)
         # 选择的是 绘制roi_draw 时
         if self.roi_draw.isChecked():
             # 将"ROI参数"按钮展示出来
@@ -1020,59 +1643,184 @@ class LineParamsDialog(QDialog):
             # 只有手绘 ROI 才需要"框选"
             if self.btn_select:
                 self.btn_select.setVisible(True)
+            # ★ 第 4 次修改：「沿用上游」也只有手绘（绘制）时才用得上
+            if getattr(self, "btn_use_upstream", None) is not None:
+                self.btn_use_upstream.setVisible(True)
             # 手绘 ROI 用不到"外扩"和"继承自"
             self._set_roi_margin_visible(False)
             self._set_roi_source_visible(False)
         else:
-            # 选中的是 继承上游 时，隐藏下面的内容
+            # 选中的是 继承（= 全图）时，隐藏下面的内容
             self.roi_params_widget.setVisible(False)
             self.btn_roi_toggle.setVisible(False)
-            # ROI 是从上游继承来的，"框选"（手动画 ROI）没有意义，和 XYWH 一起藏起来；
+            # 继承 = 全图，"框选"（手动画 ROI）没有意义，和 XYWH 一起藏起来；
             # 这一整行都空了之后，外层布局会自动把这段高度收掉。
             if self.btn_select:
                 self.btn_select.setVisible(False)
-            # 只有"继承上游"才用得上"外扩"和"继承自"
-            self._set_roi_margin_visible(True)
-            self._set_roi_source_visible(True)
+            # ★ 第 4 次修改：继承时「沿用上游」也要一起藏（否则它孤零零留在下面，用户报过）
+            if getattr(self, "btn_use_upstream", None) is not None:
+                self.btn_use_upstream.setVisible(False)
+            # ★ 批次7 目标1-M1a 第 3 次修改：「继承」= 全图 ⇒ 「外扩」「继承自」都不再有意义
+            self._set_roi_margin_visible(False)
+            self._set_roi_source_visible(False)
+        # ★ 第 10 次修改：显隐会改整块 sizeHint ⇒ 切换「绘制/继承」后再固化一次
+        if hasattr(self, "_pin_roi_layout"):
+            self._pin_roi_layout()
 
+    def _apply_roi_layout(self):
+        """★★ 第 12 次修改（2026.12.4）：把 ROI 参数区排成 **DPI 无关** 的 2×4 网格（幂等）。
+
+        用户 4 轮验收失败后定下的规矩（见方案 §4.11）：
+          · UI 尺寸一律 `sizeHint()` / 字体度量派生，**不写死像素**；
+          · 对齐靠 **QGridLayout 的列**（两行共享列宽），不靠"把标签宽度锁成某个数"；
+          · 判据只断言**对齐关系**（X 与 W 同列），不断言数值。
+
+        ★ 前几轮为什么失败（删除的旧做法，见日志「清理清单」）：
+          · `setFixedWidth(17)` / `setFixedSize(87, 28)` 这类**写死像素** ⇒ 用户真机是 125% 缩放
+            （DPI=120），字体与控件放大 25%，写死的值装不下 ⇒ 反而更乱；
+          · 两个独立 QHBoxLayout ⇒ 两行列宽互不相干 ⇒ 天然会错位。
+        """
+        grid = getattr(self, "_roi_grid", None)
+        if grid is None:
+            grid = self.ui.findChild(QGridLayout, "gridLayout_roi")
+            self._roi_grid = grid
+        labels = [w for w in (getattr(self, _n, None) for _n in
+                              ("label_x", "label_y", "label_w", "label_h")) if w is not None]
+        spins = [w for w in (getattr(self, _n, None) for _n in
+                             ("spin_roi_x", "spin_roi_y", "spin_roi_w", "spin_roi_h")) if w is not None]
+        # ① 标签：只设对齐方式（右对齐⇒冒号整齐）；
+        #   ★ **不锁宽度** —— 列宽由网格统一决定，锁了反而在别的 DPI 下不对。
+        for w in labels:
+            w.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            w.setMinimumWidth(0)
+            w.setMaximumWidth(16777215)      # Qt 默认上限（不是设计像素值）
+        # ② 微调框：宽度上限取**自己的 sizeHint**（DPI 派生，不是写死像素）
+        #   ⇒ 网格列不会被拉宽，框的左边缘也就不会漂；同时不会被压成 0（取消历史那套 Ignored）。
+        for w in spins:
+            _hint_w = max(w.sizeHint().width(), w.minimumSizeHint().width())
+            if not w.property("_soft_ready"):
+                # ★ 未被 `_apply_soft_range` 接管时才自己定宽（否则会把它那套 sizeHint+12 覆盖掉）
+                w.setMinimumWidth(0)
+                w.setMaximumWidth(_hint_w)
+            _sp = w.sizePolicy()
+            _sp.setHorizontalPolicy(QSizePolicy.Fixed)
+            _sp.setVerticalPolicy(QSizePolicy.Fixed)
+            w.setSizePolicy(_sp)
+        # ③ 网格本身：列 4（spacer）吃掉所有多余宽度 ⇒ 列 0~3 始终贴左、宽度不变 ✓
+        if grid is not None:
+            for _c in range(4):
+                grid.setColumnStretch(_c, 0)
+            grid.setColumnStretch(4, 1)
+            _fm = QFontMetrics(self.font())
+            # 第 13 次修改（独立复审 P1）：原来 setSpacing(max(4, h // 5)) 实测被压成 4px
+            #   => Y: 标签紧贴 X 的数值框、四道间隙全是 4px，视觉上极挤
+            #   （用户很可能就是把这看成「错位」）。=> 改为列间距加大、行间距紧凑，
+            #   两档都按字体度量派生（100% 约 9~10px / 125% 约 10px），不写死像素。
+            grid.setHorizontalSpacing(max(10, _fm.height() // 3))
+            grid.setVerticalSpacing(max(2, _fm.height() // 8))
+            grid.setContentsMargins(0, 0, 0, 0)
+        self._roi_aligned = True
+    def _pin_roi_layout(self):
+        """★ 第 12 次修改（2026.12.4）：在**任何可能引发重排的出口**统一对齐一次（幂等）。
+
+        出口清单：`showEvent`（★「连线后再打开窗口」走这里）、`_fill_roi_spins`（填值）、
+        `_show_info_hint`（提示显隐）、`_update_roi_params_visibility`（切继承/绘制）、
+        `_update_shape_layout`（切形状）。
+        → 内部已经不再写死像素（全部 sizeHint / 字体度量派生）。
+        """
+        try:
+            self._apply_roi_layout()
+        except Exception as exc:      # ★ 别静默吞（教训：except 吞 NameError 会伪装成"没生效"）
+            import sys as _sys
+            _sys.stderr.write("_pin_roi_layout 失败: %r\n" % (exc,))
     def _update_shape_layout(self, shape_text):
-        """根据形状下拉框当前选中的文字，动态更新参数框的标签名和可见性"""
+        """根据形状下拉框当前选中的文字，动态更新参数框的标签名与排布。
+
+        ★ 第 8 次修改（用户 2026.12.4 实机报的两个 bug）：
+          · 圆时提示文案只应有 **3 个参数（X/Y/R）** —— 那处文案在 `on_use_upstream()`
+            里按形状拼（原来写死 4 个 ✗）。
+          · 圆时 **X / Y / R 要排成一行（3 列）**：原来 R（= label_w / spin_roi_w）
+            留在**第 2 行第 1 列**，而第 2 行第 2 列（H 那格）被隐藏 ⇒ 视觉上
+            「R 标签在最左、数值框在半空」，用户实测截图报「R 和参数框离得远」✗
+          ⇒ 做法：圆时把 label_w / spin_roi_w **移进第 1 行布局的末尾**
+            （QBoxLayout.addWidget 会自动把它们从原布局里摘下）；
+            矩形时**插回第 2 行的开头两位**（W / H）✓
+
+        ★★ 第 12 次修改（2026.12.4）：布局已换成**单一 2×4 网格**（`gridLayout_roi`），
+        —— 网格的列宽由**两行共享** ⇒ 圆态把 H 两格隐藏后，R（原 W）**仍在第 0 列**
+        ⇒ 与 X **天然同列** ✓ 不需要再把控件在两个布局之间搬来搬去（那正是旧 bug 的来源）。
+        """
+        # ★★ 第 9 次修改（2026.12.4，用户实机报 3 个对齐 bug）——**推翻第 8 次的 removeWidget 做法**：
+        #   第 8 次为了让第 2 行"只留 R + 框"而**把 H 那两格从布局里摘掉**（removeWidget）⇒
+        #   副作用是**第 2 行的 sizeHint 变了**（少两个控件）⇒ 窗口宽度从 294 撑到 315，
+        #   加上 `spin` 带 stretch ⇒ 整行位置漂移（实测 136→147）✗ 这就是"运行后 R 跳到 Y 位"。
+        #   ⇒ 现在改成：**永远不增删控件**，圆态只把 H 两格 `setVisible(False)` 并
+        #     `retainSizeWhenHidden(True)` **保留占位** ⇒ sizeHint 恒定 ⇒ 窗口不变宽 ⇒ 位置不漂 ✓
+        #     （R 的框仍在第 2 行第 1 列 ⇒ 与 X 的框天然对齐 ✓，右侧空两格不影响观感）
+        for _w in (getattr(self, "label_h", None), getattr(self, "spin_roi_h", None)):
+            if _w is not None:
+                _sp = _w.sizePolicy()
+                _sp.setRetainSizeWhenHidden(True)
+                _w.setSizePolicy(_sp)
         if shape_text == "圆":
-            # 选中的是"圆"时，label_w的文本为 "R"，label_h这一行隐藏
+            # 圆：W 那格改名 R；H 那两格**隐藏但保留占位**
             self.label_w.setText("R:")
             self.label_h.setVisible(False)
             self.spin_roi_h.setVisible(False)
         else:
-            # 选择的是其他时(矩阵，绘制矩形)，正常按照ui展示
+            # 矩形：2×2 正常展示
             self.label_w.setText("W:")
             self.label_h.setVisible(True)
             self.spin_roi_h.setVisible(True)
+        # ★★ 第 12 次修改：形状切换后**再对齐一次**。
+        #   圆态把 H 两格隐藏后，网格第 2/3 列的最小宽会变，但 **X 与 W 共享第 0 列、Y 与 H 共享第 2 列**
+        #   ⇒ 对齐关系天然成立；这里只是把"宽度上限"重新按 sizeHint 定一次。
+        self._apply_roi_layout()
+        # ★ 第 16 次修改：圆态的第三个框是半径 R（上限 = max(图宽, 图高)），
+        #   与矩形的 W（上限 = 图宽）不同 ⇒ 换形状后按记住的输入图尺寸重算一次。
+        _sz = getattr(self, "_roi_img_size", None)
+        if _sz is not None:
+            self._apply_roi_soft_limits(_sz[0], _sz[1])
+        # ★ 这里**不要**调 layout().activate()：实测它会让窗口按新 sizeHint
+        #   立刻 adjustSize（矩形态从 294 撑到 417 ✗）—— 换行由 Qt 在下一个事件循环
+        #   自动重排即可，界面上看不出延迟；用例需要立即拿到 geometry 时自己 activate。
 
     def refresh_size(self):
         """允许外部主窗口在加载图片后，手动触发对话框重新计算尺寸"""
         if self.main_window:
             # 优先用"这个节点实际会收到的图"的尺寸（沿图像源绑定追到起点那张）——
             # 这样"图像源绑到图片源"的节点，ROI 尺寸跟着上游那张图，而不是主窗口当前图
-            frame = None
-            if self.node is not None and hasattr(self.main_window, "_node_input_frame"):
-                frame = self.main_window._node_input_frame(self.node)
-            if frame is None:
-                frame = self.main_window.current_static_image
+            # ★ 2b（2026.12.4）：逐级求值（与 _load_params 里预览图同一份口径）
+            frame = _node_preview_frame(self.main_window, self.node)
 
             # 如果拿到静态图片
             if frame is not None:
                 h, w = frame.shape[:2]
                 # 直接强制赋值，避免被 node.params 里可能存在的旧值覆盖
-                self.spin_roi_w.setValue(w)
-                self.spin_roi_h.setValue(h)
+                # ★ 第 12 次修改：同样屏蔽信号 —— 否则这里也会触发 "提交 ⇒ 布局重算"。
+                for _w2, _v2 in ((self.spin_roi_w, w), (self.spin_roi_h, h)):
+                    _w2.blockSignals(True)
+                    try:
+                        _w2.setValue(_v2)
+                    finally:
+                        _w2.blockSignals(False)
+                # ★ 第 16 次修改：换图后阈值跟着新图尺寸走
+                self._apply_roi_soft_limits(w, h)
 
             # 如果当前是摄像头或视频流
             elif self.main_window.cap is not None and self.main_window.cap.isOpened():
                 stream_w = self.main_window.cap.get(cv2.CAP_PROP_FRAME_WIDTH)
                 stream_h = self.main_window.cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
                 if stream_w > 0 and stream_h > 0:
-                    self.spin_roi_w.setValue(int(stream_w))
-                    self.spin_roi_h.setValue(int(stream_h))
+                    for _w2, _v2 in ((self.spin_roi_w, int(stream_w)),
+                                     (self.spin_roi_h, int(stream_h))):
+                        _w2.blockSignals(True)
+                        try:
+                            _w2.setValue(_v2)
+                        finally:
+                            _w2.blockSignals(False)
+                    # ★ 第 16 次修改：视频/相机同样按流分辨率设阈值
+                    self._apply_roi_soft_limits(int(stream_w), int(stream_h))
 
     # "框选"按钮触发的功能
     def on_select_click(self):
@@ -1088,10 +1836,9 @@ class LineParamsDialog(QDialog):
         # 绑了"图片源"就用图片源那张图，没绑就用主窗口当前那张图。
         # （这样图库里没有图片、只放了"图片源"节点时，框选也能用——用户实测报过这里弹提示。）
         if self.main_window is not None:
-            if hasattr(self.main_window, "_node_input_frame"):
-                img_bgr = self.main_window._node_input_frame(self.node)
-            if img_bgr is None:
-                img_bgr = self.main_window.current_static_image
+            # ★ 2b（2026.12.4）：框选底图也用逐级求值 —— 否则在裁剪/缩放的下游节点框选时，
+            #   看到的是"原图"、框出来的坐标却要作用于"裁剪后的图"，框选位置必然对不上。
+            img_bgr = _node_preview_frame(self.main_window, self.node)
 
         # 还是没有静态图，但有开启的摄像头/视频流
         if img_bgr is None and self.main_window is not None \

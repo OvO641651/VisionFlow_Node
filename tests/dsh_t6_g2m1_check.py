@@ -85,20 +85,20 @@ check("① 原树控件对象仍是 self.tree（对象名未改）", win.main_wi
 # ② 搜「边缘」⇒ 只剩「边缘提取」，且「处理」组自动展开
 search(edit, "边缘")
 names = visible_names(tree)
-proc = group_named(tree, "处理")
+proc = group_named(tree, "图像处理")
 check("② 搜「边缘」只剩「边缘提取」", names == ["边缘提取"], names)
 check("② 命中节点名 ⇒ 其分组自动展开", proc is not None and proc.isExpanded(), None if proc is None else proc.isExpanded())
 
-# ③ 搜分组名「处理」⇒ 该组 6 项全可见
-search(edit, "处理")
+# ③ 搜分组名「图像处理」⇒ 该组 11 项全可见
+search(edit, "图像处理")
 proc_names = []
 if proc is not None:
     for j in range(proc.childCount()):
         c = proc.child(j)
         if not c.isHidden():
             proc_names.append(c.text(0))
-check("③ 搜分组名「处理」⇒ 该组 6 项全可见",
-      proc_names == ["灰度", "取反", "滤波", "二值化", "形态学", "边缘提取"], proc_names)
+check("③ 搜分组名「图像处理」⇒ 该组 11 项全可见",
+      proc_names == ["边缘提取", "图像裁剪", "二值化", "灰度", "图像镜像", "滤波", "图像平移", "取反", "图像缩放", "形态学", "图像旋转"], proc_names)
 
 # ④ 子串：搜「图片」⇒ 「图片源」（且「输出图像」不含「图片」，不应出现）
 search(edit, "图片")
@@ -137,7 +137,7 @@ check("⑦ 折叠后按钮文字为「折叠」", button.text() == "折叠", but
 
 # ⑧ ★ 过滤状态中双击命中项仍能建节点（真实双击信号 + 等 QTimer.singleShot(1)）
 search(edit, "灰度")
-target = group_named(tree, "处理").child(0) if group_named(tree, "处理") is not None else None
+target = group_named(tree, "图像处理").child(0) if group_named(tree, "图像处理") is not None else None
 before = len(win.flow_nodes)
 if target is not None:
     tree.setCurrentItem(target)

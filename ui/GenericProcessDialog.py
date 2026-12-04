@@ -65,6 +65,14 @@ class GenericProcessDialog(LineParamsDialog):
         super().__init__(parent, node, main_window)
 
         self.spec = get_spec(node.name) if node is not None else None
+        # ★ 批次7 目标1-M1a 第 2 次修改：spec 拿到之后再按 UI 能力声明摆一次 ROI 区域
+        #   （父类 __init__ 里触发 _update_roi_params_visibility 时 self.spec 还不存在）
+        if hasattr(self, "_apply_roi_caps"):
+            try:
+                self._apply_roi_caps()
+            except Exception as exc:   # 兜底但**不静默**（漏 import 会伪装成"没生效"）
+                import sys as _sys
+                _sys.stderr.write("[UI能力声明] 应用失败: %r\n" % (exc,))
         title = getattr(self.spec, "name", None) or (node.name if node is not None else "运行参数")
         self.setWindowTitle(title)
 
@@ -74,6 +82,10 @@ class GenericProcessDialog(LineParamsDialog):
         self._validate_widgets.update(self.param_controls)
         self._tighten_param_rows()    # 微调框挪到紧挨标签（用户 2026.10.7 要求）
         self._remove_result_tab()     # 处理类没有结构化结果 → 去掉"显示结果"页
+        # ★ 第 6 次修改（用户 2026.12.4）：**没有可调参数**的节点 ⇒ 去掉"运行参数"页
+        #   （实测受影响：取反 / 图像裁剪 / 警告（测试用）；三个都走本通用窗口）
+        if not getattr(self.spec, "param_specs", None):
+            self._remove_run_tab()
         if getattr(self.spec, "kind", None) == KIND_SOURCE:
             # 图像源这类"流程起点"没有上游：基本参数页里那些"图像源绑定 / ROI 继承"对它没意义，
             # 所以只留"运行参数"页；同时去掉"执行 / 连续执行"两个按钮（见 _remove_run_buttons）。
@@ -480,6 +492,21 @@ class GenericProcessDialog(LineParamsDialog):
         if result_page is None:
             return
         index = self.ui.tabWidget.indexOf(result_page)
+        if index >= 0:
+            self.ui.tabWidget.removeTab(index)
+
+    def _remove_run_tab(self):
+        """"没有可调参数"的节点：去掉"运行参数"页（用户 2026.12.4 要求）。
+
+        ★ 为什么放在本类（GenericProcessDialog）而不是基类 LineParamsDialog：
+          专用窗口 CircleParamsDialog / GrayParamsDialog 虽然也继承 LineParamsDialog，
+          但它们有自己写死的参数控件（param_specs 是 None）⇒ **绝不能**被这条规则删页。
+          本类只被"通用窗口"路径使用 ⇒ 在这里做，天然不影响专用窗口。
+        """
+        run_page = self.ui.findChild(QWidget, "tab_2")
+        if run_page is None:
+            return
+        index = self.ui.tabWidget.indexOf(run_page)
         if index >= 0:
             self.ui.tabWidget.removeTab(index)
 

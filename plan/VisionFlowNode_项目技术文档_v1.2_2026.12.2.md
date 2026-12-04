@@ -419,21 +419,26 @@ VisionFlowNoed/                    （= git 根；目录名少个 d）
 | 采集 | 视频源 | source | 4 | 视频路径、当前帧号、执行后前进一帧、到末尾回到开头 | `ops/source/VideoSourceOps.py` |
 | 采集 | 相机源 | source | 4 | 相机类型（预留置灰）、编号、分辨率（只存不生效）、执行时自动打开 | `ops/source/CameraSourceOps.py` |
 | 采集 | **输出图像** | **sink** | 8 | 目录、文件名、输出类型、图片格式、视频格式、视频帧率、保存内容、重名策略 | `ops/sink/OutputOps.py` |
-| 处理 | 灰度 | process | 1 | 作用于整图 | `ops/process/GrayOps.py` |
-| 处理 | 取反 | process | 0 | —— | `ops/process/InvertOps.py` |
-| 处理 | 滤波 | process | 3 | 方式、核大小（奇数）、高斯标准差 | `ops/process/BlurOps.py` |
-| 处理 | 二值化 | process | 4 | 阈值方式、阈值、最大值、类型 | `ops/process/ThresholdOps.py` |
-| 处理 | 形态学 | process | 4 | 运算（7 档）、核形状、核大小（奇数）、迭代次数 | `ops/process/MorphologyOps.py` |
-| 处理 | 边缘提取 | process | 4 | 方法（Canny/Sobel/Laplacian）、低/高阈值、核大小 | `ops/process/EdgeExtractOps.py` |
-| 处理 | 警告（测试用） | process | 0 | ——（**M2b 测试夹具**：图像透传，只往结果塞 `__error__`，用于验证「节点变红 + 错误传播一跳」，不是业务算子） | `ops/process/WarnOps.py` |
+| 图像处理 | 灰度 | process | 1 | 作用于整图 | `ops/process/GrayOps.py` |
+| 图像处理 | 取反 | process | 0 | —— | `ops/process/InvertOps.py` |
+| 图像处理 | 滤波 | process | 3 | 方式、核大小（奇数）、高斯标准差 | `ops/process/BlurOps.py` |
+| 图像处理 | 二值化 | process | 4 | 阈值方式、阈值、最大值、类型 | `ops/process/ThresholdOps.py` |
+| 图像处理 | 形态学 | process | 4 | 运算（7 档）、核形状、核大小（奇数）、迭代次数 | `ops/process/MorphologyOps.py` |
+| 图像处理 | 边缘提取 | process | 4 | 方法（Canny/Sobel/Laplacian）、低/高阈值、核大小 | `ops/process/EdgeExtractOps.py` |
+| 图像处理 | **图像缩放** | process | 4 | 缩放系数（0.05~16）、目标宽 / 高（0=按系数）、插值方式（最近邻 / 线性 / 立方）；**尺寸会变 ⇒ 作用于整图** | `ops/process/ZoomOps.py` |
+| 图像处理 | **图像旋转** | process | 5 | 角度（**正 = 逆时针**）、保持原尺寸、中心 X / Y（-1 = 图心）、边界填充（黑 / 白 / 边缘复制 / 镜像）；**不保持原尺寸时自动扩边** | `ops/process/RotateOps.py` |
+| 图像处理 | **图像平移** | process | 3 | 水平 / 垂直位移（正 = 右 / 下）、边界填充；尺寸不变 ⇒ 可只动 ROI | `ops/process/TranslateOps.py` |
+| 图像处理 | **图像镜像** | process | 1 | 方向（水平 / 垂直 / 双向）；尺寸不变 ⇒ 可只动 ROI | `ops/process/FlipOps.py` |
+| 图像处理 | **图像裁剪** | process | 4 | X / Y / 宽 / 高（**宽高填 0 = 到边缘**）；★ 越界自动收紧 + 日志，完全在图外 ⇒ 跳过并标红 | `ops/process/CropOps.py` |
+| 图像处理 | 警告（测试用） | process | 0 | ——（**M2b 测试夹具**：图像透传，只往结果塞 `__error__`，用于验证「节点变红 + 错误传播一跳」，不是业务算子） | `ops/process/WarnOps.py` |
 | 检测 | **直线识别** | detect | 5 | Canny 低/高阈值、累加器阈值、最小线段长度、最大线段间隙 | `ops/detect/LineDetectOps.py` |
 | 检测 | **圆识别** | detect | 5 | dp、minDist、param1、param2、minRadius（maxRadius 界面未提供 = 0 不限） | `ops/detect/CircleDetectOps.py` |
 | 识别 | **人脸识别** | **detect** | 4 | 级联文件（**不设默认值**、`per_node` 节点级参数）、缩放步长、最小邻居数、最小人脸尺寸；图像原样透传 + 绿框只画显示层；级联按 (路径, mtime, 大小) 缓存 | `ops/detect/FaceDetectOps.py` |
 | 识别 | **颜色提取** | **process** | 13 | 颜色模型（HSV / RGB）+ 6 + 6 个阈值（**都是"进度条 + 微调框"**，HSV 的 H 为 0~179）；**阈值内保留原色、阈值外置黑**；只处理 ROI | `ops/color/ColorExtractOps.py` |
 
 > 每个节点的**参数含义与默认值**见《用户手册》第七节；**实现原理**见《代码说明书》；
-> **本表的"分组"列沿用注册表分类用词**（`采集 / 处理 / 检测 / 识别`）；**树控件里的树干**是
-> **采集 / 处理 / 检测识别 / 颜色处理** —— 「检测」与「识别」在树上合并显示为「检测识别」，「颜色提取」挂在「颜色处理」下。
+> **本表的"分组"列沿用注册表分类用词**（`采集 / 图像处理 / 检测 / 识别`）；**树控件里的树干**是
+> **采集 / 图像处理 / 检测识别 / 颜色处理**（★ 2026.12.3 批次7-M1a：树干「处理」改名为「图像处理」） —— 「检测」与「识别」在树上合并显示为「检测识别」，「颜色提取」挂在「颜色处理」下。
 > **"一个节点一个文件"**（2026.10.12 用户定）：新算子各自一个文件。**批次5 目标1（2026.10.14）已把老的处理类大类文件拆成 6 个节点文件**
 > （`ops/process/` 下），并新建 `ops/color/`；2026.10.14 第三轮又把图像源大类拆成 3 个文件（`ops/source/`）；检测类在 `ops/detect/`（3 个）。
 > **直线 / 圆 两个节点同时改名为「直线识别」/「圆识别」**（树控件也同步）。
@@ -444,7 +449,7 @@ VisionFlowNoed/                    （= git 根；目录名少个 d）
 
 ### 5.2 批次6 之后的算子清单（2026.12.2 实测，`core/NodeRegistry.py`）
 
-`NODE_SPECS` 共 **15 个 entry**：**14 个可用算子** + **1 个测试用节点**。
+`NODE_SPECS` 共 **20 个 entry**：**19 个可用算子** + **1 个测试用节点**（批次7 目标1-M1a 加了 5 个几何变换）。
 
 | 分组 | 算子 |
 |---|---|

@@ -95,7 +95,7 @@ def dbl(text):
 
 
 n_before = len(w.flow_nodes)
-for trunk in ("采集", "处理", "检测识别", "颜色处理", "测试", "新建项目"):
+for trunk in ("采集", "图像处理", "检测识别", "颜色处理", "测试", "新建项目"):
     d = dbl(trunk)
     check("双击树干「%s」不建节点" % trunk, d == 0, d)
 check("双击树干之后节点总数不变", len(w.flow_nodes) == n_before, len(w.flow_nodes) - n_before)

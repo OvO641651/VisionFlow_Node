@@ -103,12 +103,12 @@ struct = collect_menu(menu)
 tree_struct = tree_structure(w)
 check("一级是 4 个树干", len(struct) == 4, struct)
 check("一级名字 = 采集/处理/检测识别/颜色处理",
-      [g for g, _ in struct] == ["采集", "处理", "检测识别", "颜色处理"], struct)
+      [g for g, _ in struct] == ["采集", "图像处理", "检测识别", "颜色处理"], struct)
 check("★ 菜单与左侧树逐项一致（分组 + 顺序 + 每个节点名）", struct == tree_struct,
       "menu=%r tree=%r" % (struct, tree_struct))
 flat = [n for _g, names in struct for n in names]
 check("★ 菜单不含「警告（测试用）」", "警告（测试用）" not in flat, flat)
-check("条目总数 = 14（15 个算子去掉测试夹具）", len(flat) == 14, len(flat))
+check("条目总数 = 19（20 个算子去掉测试夹具）", len(flat) == 19, len(flat))
 check("★ 清单里的节点都在注册表里", all(n in NODE_SPECS for n in flat), flat)
 check("树里仍有「测试」分组（夹具保留）",
       any(w.main_window.tree.topLevelItem(i).text(0) == node_catalog.TEST_GROUP

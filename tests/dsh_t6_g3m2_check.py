@@ -128,7 +128,7 @@ node_a = w.add_flow_node("灰度", pos=QPointF(120, 120))
 w.on_node_selected(node_a)
 pump(2)
 txt_a = body.toPlainText()
-check("⑥ 选中「灰度」：标题含节点名与分组", "灰度" in title.text() and "处理" in title.text(), title.text())
+check("⑥ 选中「灰度」：标题含节点名与分组", "灰度" in title.text() and "图像处理" in title.text(), title.text())
 check("⑥ 选中「灰度」：正文 == 注册表 help_text 原文",
       txt_a == get_spec("灰度").help_text, txt_a[:40])
 

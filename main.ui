@@ -340,21 +340,16 @@
                </item>
                <item>
                 <property name="text">
-                 <string>处理</string>
+                 <string>图像处理</string>
                 </property>
                 <item>
                  <property name="text">
-                  <string>灰度</string>
+                  <string>边缘提取</string>
                  </property>
                 </item>
                 <item>
                  <property name="text">
-                  <string>取反</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>滤波</string>
+                  <string>图像裁剪</string>
                  </property>
                 </item>
                 <item>
@@ -364,12 +359,42 @@
                 </item>
                 <item>
                  <property name="text">
+                  <string>灰度</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>图像镜像</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>滤波</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>图像平移</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>取反</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>图像缩放</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
                   <string>形态学</string>
                  </property>
                 </item>
                 <item>
                  <property name="text">
-                  <string>边缘提取</string>
+                  <string>图像旋转</string>
                  </property>
                 </item>
                </item>

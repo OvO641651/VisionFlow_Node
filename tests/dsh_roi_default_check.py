@@ -48,6 +48,7 @@ for i, name in enumerate(["灰度", "取反", "滤波", "二值化", "形态学"
     widths[name] = dlg.width()
     if name == "取反":
         tw = dlg.ui.tabWidget
+        run_page_w = None  # ★ 第 6 次修改：无参数节点已无「运行参数」页 ⇒ 兜底
         for j in range(tw.count()):
             if tw.tabText(j) == "运行参数":
                 run_page_w = tw.widget(j).sizeHint().width()
@@ -57,7 +58,8 @@ print("各窗口宽度:", widths)
 base = widths["二值化"]
 check("取反窗口宽度与其他算子一致（≤ 基准 + 6px）",
       widths["取反"] <= base + 6, (widths["取反"], base))
-check("取反的'运行参数'页不再被长提示顶宽（≤ 260px）", run_page_w <= 260, run_page_w)
+check("取反的'运行参数'页不再被长提示顶宽（无该页或 ≤ 260px）",
+      run_page_w is None or run_page_w <= 260, run_page_w)
 check("通用窗口的算子宽度全都一致（都在基准 ±6px 内）",
       all(abs(widths[n] - base) <= 6
           for n in ["灰度", "取反", "滤波", "二值化", "形态学", "边缘提取", "直线识别"]), widths)
@@ -90,12 +92,14 @@ _out, _res, src_roi, _spec = w._execute_node(n_src, HOUGH, None)
 check("图片源的有效 ROI = 它输出的整张图", src_roi[2] == HOUGH.shape[1] and src_roi[3] == HOUGH.shape[0],
       src_roi)
 
-# 下游节点不写 roi_inherit（= 缺省）→ 应该继承上游那块 ROI
+# ★ 批次7 目标1-M1a 第 3 次修改（用户 2026.12.4）：ROI 语义重构 ——
+#   「继承」（缺省）= 全图，**不再复制上游那一轮的 ROI 框**。
+#   ⇒ 旧断言"下游继承上游的 ROI 框"已被推翻，这里改成断言新语义。
 n_inv.params.pop("roi_inherit", None)
 _out2, _res2, roi2, spec2 = w._execute_node(n_inv, HOUGH, None, src_roi)
-check("缺省情况下：下游节点继承上游的 ROI 框（roi_info 与上游一致、标记为 roi）",
-      (roi2[0], roi2[1], roi2[2], roi2[3]) == (src_roi[0], src_roi[1], src_roi[2], src_roi[3])
-      and roi2[6] == "roi", roi2)
+check("缺省（继承）⇒ 全图，不被上游的 ROI 框带跑（roi_info = 整幅图、inherited 为空）",
+      (roi2[0], roi2[1], roi2[2], roi2[3]) == (0, 0, HOUGH.shape[1], HOUGH.shape[0])
+      and roi2[6] == "", roi2)
 # ★ 批次6 目标3-M1 第 2 次修改（3.1.2）：用户要求去掉「← 继承上游ROI框」短注
 #   ⇒ 这里改断言"日志里**不再**写这句"；继承是否生效仍由上一条 roi_info 断言证明。
 check("日志里不再追「继承上游ROI框」短注（3.1.2 起）",

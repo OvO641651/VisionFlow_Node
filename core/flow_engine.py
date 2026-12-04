@@ -11,9 +11,10 @@ from PySide2 import QtWidgets
 from PySide2.QtCore import Qt  # ★ 目标3-M1：日志单元格/表头居中用
 from PySide2.QtGui import QBrush, QColor  # QIcon设置图标，QImage显示图像；QBrush/QColor 给日志红字用（目标5-M2）
 import cv2
+import sys
 import time
 import os
-from core.NodeRegistry import KIND_SINK, KIND_SOURCE, SOURCE_KEY, get_spec, is_bound_node, result_bbox
+from core.NodeRegistry import KIND_PROCESS, KIND_SINK, KIND_SOURCE, SOURCE_KEY, get_spec, is_bound_node, result_bbox
 from core.ParamRules import run_validation
 from ops.sink.OutputOps import SAVE_OVERLAY, SOURCE_CAMERA, SOURCE_IMAGE, SOURCE_VIDEO, close_all_recordings, set_input_name_provider, set_overlay_frame_provider, set_round_info_provider
 from core.param_store import VIDEO_ROI_KEY
@@ -27,6 +28,130 @@ def _log_time_text():
     ⇒ 统一 %Y.%m.%d %H:%M（到分钟）；普通行与提示/汇总行共用这一处。
     """
     return time.strftime("%Y.%m.%d %H:%M")
+
+
+# ===== ★ 批次7 目标1-M1a 第 15 次修改（2b）：逐级求值版「这个节点实际会收到的图」 =====
+#
+# 为什么要有这一对新函数（★ 与 _node_input_frame 的区别，别混）：
+#   · `_node_input_frame()` —— 沿绑定**追到起点就停**（老假设：处理类不改图像尺寸）。
+#     ★ 单步执行（_execute_node 里 `in_img = self._node_input_frame(...)`）**靠它实现
+#     "只跑本节点"的语义** ⇒ 一个字都不能改，否则单步会偷偷跑上游（严重回归）。
+#   · `_evaluated_node_input_frame()` —— 把中间每个**处理类**节点**真的跑一遍**，
+#     拿到"下游真正会收到的图"。批次7 起裁剪 / 缩放 / 旋转（不保持尺寸）**会改尺寸**，
+#     老假设已不成立 ⇒ 参数窗口的预览 / ROI 默认宽高必须用它。
+#
+# ★ 严格无副作用：只跑 KIND_SOURCE / KIND_PROCESS；
+#   KIND_SINK 不跑（不写文件）、KIND_DETECT 不跑（不做检测、不绘制）、活源不推进帧游标。
+# ★ 求值失败一律退回"输入图"或 None，绝不把异常抛给界面。
+
+def _trace_frame_failure(where, node, exc):
+    """求值失败时留一条 trace（★ 不静默：历史上 `except: pass` 吞过 NameError）"""
+    try:
+        print("[node-frame] %s 求值失败（%s）：%s" % (where, getattr(node, "name", "?"), exc),
+              file=sys.stderr)
+    except Exception:
+        pass
+
+
+def clear_node_frame_cache(host):
+    """清掉逐级求值的缓存 —— 换图 / 执行 / 换页时调用（见 _show_static_image / _execute_static）。"""
+    if host is None:
+        return
+    try:
+        host._node_frame_cache = {}
+    except Exception:
+        pass
+
+
+def _evaluated_node_output_frame(host, node, _depth=0):
+    """★ node **执行后**的输出图（逐级求值；只跑 source / process）。
+
+    :return: BGR 图；求不出来返回 None
+    """
+    if host is None or node is None or _depth > 20:
+        return None
+    spec = get_spec(node.name)
+    if spec is None:
+        return None
+    kind = getattr(spec, "kind", None)
+
+    # ★ 起点节点：自己造图（不去问"主窗口当前图"）
+    if kind == KIND_SOURCE:
+        try:
+            frame, _results = spec.run(host.detector, None, (0, 0, 0, 0), node.params)
+            return frame
+        except Exception as exc:
+            _trace_frame_failure("source", node, exc)
+            return None
+
+    # ★ process 结果做缓存（★ 用对象作 key，不用 id()：id 会随对象重建而变）
+    cache = getattr(host, "_node_frame_cache", None)
+    if not isinstance(cache, dict):
+        cache = {}
+        try:
+            host._node_frame_cache = cache
+        except Exception:
+            cache = {}
+
+    if kind == KIND_PROCESS and node in cache:
+        return cache[node]
+
+    # ★ 求它的输入图
+    src = _evaluated_node_input_frame(host, node, _depth + 1)
+    if src is None:
+        return None
+
+    # ★ sink（写文件）/ detect（检测+绘制）⇒ **不跑**，图像原样透传
+    if kind != KIND_PROCESS:
+        return src
+
+    # ★ process：真的跑一遍（只算不显示）
+    try:
+        roi = host._resolve_roi(node, src.shape, None)[:4]
+        out, _results = spec.run(host.detector, src, roi, node.params)
+        if out is not None:
+            try:
+                cache[node] = out
+            except Exception:
+                pass
+            return out
+        return src
+    except Exception as exc:
+        _trace_frame_failure("process", node, exc)
+        # ★ 失败退回输入图（预览显示"上一步的图"，比空白好）
+        return src
+
+
+def _evaluated_node_input_frame(host, node, _depth=0):
+    """★ node **执行前**会收到的图（逐级求值）。
+
+    取图来源与引擎 `_resolve_input` 保持一致：
+      ① 显式绑定到某个上游节点 ⇒ 求那个节点的**输出图**
+      ② 绑"全局图像源" ⇒ 主窗口当前图（没有就用图片源那张）
+      ③ 没绑定（自动）⇒ 取最后一个上游节点的**输出图**
+      ④ 一个上游都没有 ⇒ 主窗口当前图
+
+    :return: BGR 图；求不出来返回 None
+    """
+    if host is None or node is None or _depth > 20:
+        return None
+
+    binding = getattr(node, "input_source", None)
+    if is_bound_node(binding):
+        return _evaluated_node_output_frame(host, binding, _depth + 1)
+    if isinstance(binding, str) and binding == SOURCE_KEY:
+        if host.current_static_image is not None:
+            return host.current_static_image
+        return host._source_node_frame()
+
+    parents = host._parent_nodes(node)
+    if parents:
+        return _evaluated_node_output_frame(host, parents[-1], _depth + 1)
+
+    if host.current_static_image is not None:
+        return host.current_static_image
+    return host._source_node_frame()
+
 
 def _set_log_cell(table, row, col, text, error_brush=None):
     """往执行日志表写一个单元格：**一律居中**（表头与单元格风格统一）。
@@ -60,6 +185,9 @@ class FlowEngineMixin(MainHost):
         """
         if frame is None:
             return
+
+        # ★ 2b：换图了 ⇒ 逐级求值的缓存作废（否则预览还拿着上一张图的中间结果）
+        clear_node_frame_cache(self)
 
         # 记住当前图片，后面点执行按钮都是基于它计算
         self.current_static_image = frame
@@ -126,6 +254,9 @@ class FlowEngineMixin(MainHost):
                不勾自动切换画布就不该动），结果照旧进缓存、日志照旧逐张写。
         :return: 检测到的数据列表 data。
         """
+        # ★ 2b：跑完一轮参数/结果都可能变 ⇒ 让逐级求值的缓存作废（下次开窗口重新算）
+        clear_node_frame_cache(self)
+
         if adopt_frame:
             # 保证"当前静态图片"就是这次要算的图，后面再点执行按钮时用的还是它
             self.current_static_image = frame
@@ -443,24 +574,21 @@ class FlowEngineMixin(MainHost):
 
     def _resolve_roi(self, node, img_shape, in_results, in_roi=None):
         """
-        算出这个节点真正要处理的 ROI，两种来源：
+        算出这个节点真正要处理的 ROI。
 
-            1、ROI创建 = "继承上游"：具体继承什么由 params["roi_source"] 决定
-                 · "roi"（默认）：直接沿用上游那一轮实际用的 ROI 框（in_roi）——
-                   框固定、逐级一致，不受上游检出几个目标、目标跑到哪儿的影响；
-                 · "result"：把上游结果（直线端点 / 圆心半径）算成外接框 ——
-                   目标动、框跟着动，就是"结果数据流"；
-               两种都再向外扩 roi_margin 像素（默认 0 = 与上游完全重合）。
-               首选那种拿不到时（单步执行没有 in_roi、或者上游是处理类算子没有结果数据）
-               会自动退回另一种，实在什么都没有才用本节点手画的 ROI；
-            2、其余情况：用参数里的 roi_x / roi_y / roi_w / roi_h
-               （这张图片还没设置过时，默认就是整幅图），并统一裁剪到图像范围内。
+        ★ 批次7 目标1-M1a 第 3 次修改（用户 2026.12.4）：语义重构，只有两档 ——
 
-        :param in_roi: 输入源那个节点这一轮实际用的 ROI（roi_info 元组），供"继承 ROI 框"用
+            1、ROI创建 = "继承"  ⇒ **全图**（不做任何限制）
+               · 旧语义（复制上游那一轮的 ROI 框 / 上游结果外接框）**已废弃**：
+                 它会让"继承"变成一个用户看不见、猜不到的框（实测被下游节点误继承，
+                 导致本该全图的操作只处理了一小块）。
+               · 「外扩 roi_margin」「继承自 roi_source」两档也随之作废（不再读）。
+            2、ROI创建 = "绘制"  ⇒ 用参数里的 roi_x / roi_y / roi_w / roi_h
+               （这张图片还没设置过时默认就是整幅图），并统一裁剪到图像范围内。
+
+        :param in_roi: **保留但不再使用**（为兼容既有调用方签名；旧语义已被删除）
         :return: (roi_x, roi_y, roi_w, roi_h, roi_shape, inherited)
-                 inherited = ""       这块 ROI 不是继承来的（用的是本节点参数）
-                             "roi"    沿用上游那一轮实际用的 ROI 框
-                             "result" 用上游"检测结果"的外接框
+                 inherited 现在恒为 ""（字段保留，避免改动所有消费方）
         """
         params = node.params
         roi_shape = params.get("roi_shape", "矩形")
@@ -474,42 +602,9 @@ class FlowEngineMixin(MainHost):
         if whole_key and params.get(whole_key, False):
             return 0, 0, img_w, img_h, roi_shape, ""
 
-        # 默认就是"继承上游"（2026.10.5 用户要求把缺省从"绘制"改成"继承上游"）；
-        # 方案里明确存过 False 的节点才走"用本节点参数里的 ROI"那条路。
+        # ★ 「继承」= 全图（默认档）
         if params.get("roi_inherit", True):
-            margin = int(params.get("roi_margin", 0))
-            source = params.get("roi_source", "roi")     # 默认：继承上游那一轮用的 ROI 框
-            bbox = None
-            inherited = ""
-            if source == "roi":
-                # 默认做法：直接沿用上游那一轮实际用的框（框固定、逐级一致）
-                if in_roi is not None and in_roi[2] > 0 and in_roi[3] > 0:
-                    bbox = (in_roi[0], in_roi[1], in_roi[2], in_roi[3])
-                    inherited = "roi"
-                else:
-                    # 上游这一轮没执行（单步执行）、或者输入源就是全局图像源：
-                    # 退回"上游检出的结果外接框"
-                    bbox = result_bbox(in_results)
-                    if bbox is not None:
-                        inherited = "result"
-            else:
-                # "上游结果框"（roi_source = result）：用上游检出目标的最小外接框（目标动、框跟着动）
-                bbox = result_bbox(in_results)
-                if bbox is not None:
-                    inherited = "result"
-                elif in_roi is not None and in_roi[2] > 0 and in_roi[3] > 0:
-                    # 上游是处理类算子（比如灰度）、没有结果数据：退回继承它用的框
-                    bbox = (in_roi[0], in_roi[1], in_roi[2], in_roi[3])
-                    inherited = "roi"
-            if bbox is not None:
-                left = max(0, int(round(bbox[0])) - margin)
-                top = max(0, int(round(bbox[1])) - margin)
-                right = min(img_w, int(round(bbox[0] + bbox[2])) + margin)
-                bottom = min(img_h, int(round(bbox[1] + bbox[3])) + margin)
-                if right > left and bottom > top:
-                    return left, top, right - left, bottom - top, roi_shape, inherited
-            # 上游既没有结果、也没有可继承的处理区域（比如单步执行，或者输入源就是全局图像源）：
-            # 自动退回参数里的 ROI，免得整个节点因为 ROI 尺寸为 0 被跳过
+            return 0, 0, img_w, img_h, roi_shape, ""
 
         roi_x = int(params.get("roi_x", 0))
         roi_y = int(params.get("roi_y", 0))
@@ -545,6 +640,18 @@ class FlowEngineMixin(MainHost):
         roi_x, roi_y, roi_w, roi_h, roi_shape, inherited = self._resolve_roi(
             node, in_img.shape, in_results, in_roi)
         hide_roi = node.params.get("hide_roi", False)
+        # ★ 批次7 目标1-M1a 第 4 次修改（用户 2026.12.4 实机报「黄框还在、还影响下游」）：
+        #   「继承」是**全图**语义 ⇒ _resolve_roi() 返回 (0,0,W,H)，画成黄框等于在
+        #   **整幅图的外框**上描一圈 —— 用户看到的就是"莫名其妙的黄框"。
+        #   ⇒ 继承（= 不用 ROI）的节点**不画 ROI 框**；只有「绘制」才画。
+        if not hide_roi and node.params.get("roi_inherit", True):
+            hide_roi = True
+        # ★ 批次7 目标1-M1a 第 3 次修改：算子声明 ui["roi"]="draw_sync" 的（= 图像裁剪）
+        #   把「框选」的结果**当作裁剪区**用掉了 ⇒ 不再把它画成黄色 ROI 框，
+        #   否则裁剪后的图上会叠一个位置对不上的框（用户实测报过）。
+        spec_ui = getattr(spec, "ui", None) or {}
+        if not hide_roi and spec_ui.get("roi") == "draw_sync":
+            hide_roi = True
         roi_info = (roi_x, roi_y, roi_w, roi_h, hide_roi, roi_shape, inherited)
 
         if roi_w <= 0 or roi_h <= 0 or spec is None:
@@ -747,7 +854,6 @@ class FlowEngineMixin(MainHost):
         """
         out_images = {SOURCE_KEY: frame}   # {图像源标识: 图像输出}
         results_of = {}                    # {节点: 它产出的结果数据}
-        roi_of = {}                        # {节点: 它这一轮实际用的 ROI}，供下游"继承"用
         executed = []                      # [(节点, 结果, roi_info, spec), ...]，按执行顺序
         all_data = []                      # 所有节点结果汇总（给结果计数用）
         exec_info = []                     # 执行日志
@@ -777,7 +883,9 @@ class FlowEngineMixin(MainHost):
                 source_label = "全局图像源（回退）"
                 in_img = out_images[SOURCE_KEY]
             in_results = results_of.get(source_key)
-            in_roi = roi_of.get(source_key)   # 上游没有结果时，下游继承它这块处理区域
+            # ★ 批次7 目标1-M1a 第 3 次修改：「ROI 沿数据流传递」整套已删除
+            #   （继承 = 全图 ⇒ 没有节点需要读上游的框）。in_roi 恒为 None。
+            in_roi = None
 
             # 2、执行节点；它的图像输出挂到 out_images 上，供下游当图像源
             #    （执行前把"这一轮的来源图片名"准备好：输出类节点要用它当默认文件名）
@@ -801,7 +909,6 @@ class FlowEngineMixin(MainHost):
             out_img, results, roi_info, spec = self._execute_node(node, in_img, in_results, in_roi)
             out_images[node] = out_img
             results_of[node] = results
-            roi_of[node] = roi_info
             executed.append((node, results, roi_info, spec))
 
             # 3、汇总结果 + 记一行日志（图像源也记下来，方便排查数据流走向）

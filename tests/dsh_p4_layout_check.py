@@ -241,7 +241,10 @@ app.processEvents()
 size3 = (d3.width(), d3.height())
 d3._show_validate_hint(['测试用的纠正说明（原 1 → 2）'], None)
 app.processEvents()
-check('③ 取反：提示行显示了', d3.validate_hint.isVisibleTo(d3))
+# ★ 第 6 次修改：取反已无「运行参数」页（无参数自动删页）⇒ 校验提示行不再适用
+_v3_tabs = [d3.ui.tabWidget.tabText(i) for i in range(d3.ui.tabWidget.count())]
+check('③ 取反：无「运行参数」页 ⇒ 校验提示行不适用（页=%s）' % (_v3_tabs,),
+      '运行参数' not in _v3_tabs, _v3_tabs)
 check('③ 取反：提示行宽度正常（≥180px）', d3.validate_hint.width() >= 180, d3.validate_hint.width())
 check('③ 取反：窗口大小不变', (d3.width(), d3.height()) == size3,
       (size3, (d3.width(), d3.height())))

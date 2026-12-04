@@ -204,7 +204,10 @@ check("取反：通用窗口没有动态控件", dlg.param_controls == {})
 check("取反：运行参数页给了提示文字",
       any(isinstance(x, QLabel) and "没有可调参数" in x.text()
           for x in dlg.ui.findChildren(QLabel)))
-check("取反：'显示结果'页也去掉了", dlg.ui.tabWidget.count() == 2)
+# ★ 第 6 次修改（用户 2026.12.4）：无参数节点连「运行参数」页也删了 ⇒ 取反只剩「基本参数」1 页
+check("取反：'显示结果'页与'运行参数'页都去掉了（只剩基本参数）",
+      dlg.ui.tabWidget.count() == 1,
+      [dlg.ui.tabWidget.tabText(i) for i in range(dlg.ui.tabWidget.count())])
 dlg._update_params()
 check("取反：不会产生多余参数（只有基本参数那几个）",
       set(node.params) <= {"roi_x", "roi_y", "roi_w", "roi_h", "roi_shape", "roi_inherit",
@@ -260,8 +263,8 @@ for i in range(tree.topLevelItemCount()):
     groups[top.text(0)] = children
     leaves.extend(children)
 check("树里有'处理'分组，且内容正确",
-      groups.get("处理") == ["灰度", "取反", "滤波", "二值化", "形态学", "边缘提取"],
-      groups.get("处理"))
+      groups.get("图像处理") == ["边缘提取", "图像裁剪", "二值化", "灰度", "图像镜像", "滤波", "图像平移", "取反", "图像缩放", "形态学", "图像旋转"],
+      groups.get("图像处理"))
 check("'检测识别'分组是 直线识别 / 圆识别 / 人脸识别（2026.10.14 两个树干合并）",
       groups.get("检测识别") == ["直线识别", "圆识别", "人脸识别"], groups.get("检测识别"))
 check("'识别'树干已并入'检测识别'（不再单独存在）", "识别" not in groups, sorted(groups))
@@ -269,7 +272,7 @@ check("树里每个叶子都已注册（识别类的两个也算实现了）",
       sorted([x for x in leaves if get_spec(x) is None]) == [],
       sorted([x for x in leaves if get_spec(x) is None]))
 check("分组都在（处理 / 检测识别 / 颜色处理）",
-      set(["处理", "检测识别", "颜色处理"]) <= set(groups), sorted(groups))
+      set(["图像处理", "检测识别", "颜色处理"]) <= set(groups), sorted(groups))
 
 print()
 print("失败项：", fails if fails else "无")

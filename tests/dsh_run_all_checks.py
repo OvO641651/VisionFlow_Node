@@ -74,25 +74,37 @@ print("合计：{0} 套，PASS {1}，FAIL {2}；不合格 {3} 套".format(
 #   ★ 批次6 目标1-M1（2026.10.17）：口径校验目标**从《批次5 技术方案》移交到《批次6 技术方案》**
 #     （批次5 方案同日冻结；已在其冻结标记处补一句"门禁口径已移交"）。
 _plan_dir = os.path.join(PROJ, "plan")
+# ★ 2026.12.3 批次7 目标1-M1a：口径真源**移交到《批次7 技术方案》**（批次6 已收口只作历史）；
+#   优先批次7，找不到再退回批次6（过渡期不会误红）。
 _plans = sorted(f for f in os.listdir(_plan_dir)
-                if f.startswith("VisionFlowNode_批次6技术方案_v") and f.endswith(".md"))
+                if f.startswith("VisionFlowNode_批次7技术方案_v") and f.endswith(".md"))
+if not _plans:
+    _plans = sorted(f for f in os.listdir(_plan_dir)
+                    if f.startswith("VisionFlowNode_批次6技术方案_v") and f.endswith(".md"))
+# 第 13 次修改（复审 P3）：文案不再写死「批次6」—— 按实际读到的方案文件名动态取批次名
+_plan_label = "现行方案"
+if _plans:
+    _mm = re.search(r"批次(\d+)技术方案", _plans[-1])
+    if _mm:
+        _plan_label = "批次%s 技术方案" % _mm.group(1)
+
 _total = total_p + total_f
 if _plans:
     _txt = io.open(os.path.join(_plan_dir, _plans[-1]), "r", encoding="utf-8").read()
     _m = re.findall(r"(\d+)\s*套\s*(\d+)\s*项断言", _txt)
     if not _m:
         bad.append(("方案没写口径", _plans[-1]))
-        print("BAD 《批次6 技术方案》里没找到形如「N 套 M 项断言」的口径")
+        print("BAD 《%s》里没找到形如「N 套 M 项断言」的口径" % (_plan_label,))
     elif int(_m[0][0]) != len(scripts) or int(_m[0][1]) != _total:
         bad.append(("方案写的口径不一致", "方案 %s 套 %s 项 / 实测 %d 套 %d 项"
                     % (_m[0][0], _m[0][1], len(scripts), _total)))
-        print("BAD 门禁口径与《批次6 技术方案》写的不一致：方案 %s 套 %s 项 / 实测 %d 套 %d 项"
-              % (_m[0][0], _m[0][1], len(scripts), _total))
+        print("BAD 门禁口径与《%s》写的不一致：方案 %s 套 %s 项 / 实测 %d 套 %d 项"
+              % (_plan_label, _m[0][0], _m[0][1], len(scripts), _total))
     else:
-        print("OK  门禁口径与《批次6 技术方案》一致（%s 套 %s 项断言；%s）"
-              % (_m[0][0], _m[0][1], _plans[-1]))
+        print("OK  门禁口径与《%s》一致（%s 套 %s 项断言；%s）"
+              % (_plan_label, _m[0][0], _m[0][1], _plans[-1]))
 else:
-    print("（提示：plan\\ 里没有《批次6 技术方案》，跳过口径对照）")
+    print("（提示：plan\\ 里没有现行批次方案，跳过口径对照）")
 
 if bad:
     print("不合格：", bad)
