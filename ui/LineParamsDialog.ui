@@ -331,78 +331,6 @@
                 </layout>
                </item>
                <item>
-                <layout class="QHBoxLayout" name="horizontalLayout_roi_margin" stretch="1,2">
-                 <item>
-                  <widget class="QLabel" name="label_roi_margin">
-                   <property name="font">
-                    <font>
-                     <pointsize>12</pointsize>
-                    </font>
-                   </property>
-                   <property name="text">
-                    <string>外扩:</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item>
-                  <widget class="QSpinBox" name="spin_roi_margin">
-                   <property name="font">
-                    <font>
-                     <pointsize>12</pointsize>
-                    </font>
-                   </property>
-                   <property name="toolTip">
-                    <string>选"继承上游"时，在上游那块框外再扩多少像素（默认 0 = 与上游完全重合）</string>
-                   </property>
-                   <property name="maximum">
-                    <number>1000</number>
-                   </property>
-                   <property name="value">
-                    <number>0</number>
-                   </property>
-                  </widget>
-                 </item>
-                </layout>
-               </item>
-               <item>
-                <layout class="QHBoxLayout" name="horizontalLayout_roi_source" stretch="1,2">
-                 <item>
-                  <widget class="QLabel" name="label_roi_source">
-                   <property name="font">
-                    <font>
-                     <pointsize>12</pointsize>
-                    </font>
-                   </property>
-                   <property name="text">
-                    <string>继承自</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item>
-                  <widget class="QComboBox" name="combo_roi_source">
-                   <property name="font">
-                    <font>
-                     <pointsize>12</pointsize>
-                    </font>
-                   </property>
-                   <property name="toolTip">
-                    <string>上游 ROI 框：直接用上游那一轮处理的那块框（框固定、逐级一致）；上游结果框：用上游检出目标的最小外接框（目标动、框跟着动）</string>
-                   </property>
-                   <item>
-                    <property name="text">
-                     <string>上游 ROI 框</string>
-                    </property>
-                   </item>
-                   <item>
-                    <property name="text">
-                     <string>上游结果框</string>
-                    </property>
-                   </item>
-                  </widget>
-                 </item>
-                </layout>
-               </item>
-               <item>
                 <layout class="QHBoxLayout" name="horizontalLayout_gray_full" stretch="1,2">
                  <item>
                   <widget class="QCheckBox" name="cb_gray_full_image">
@@ -585,6 +513,49 @@
                <bool>false</bool>
               </property>
              </widget>
+            </widget>
+           </item>
+           <item>
+            <widget class="QWidget" native="true" name="pick_row_widget">
+             <property name="visible">
+              <bool>false</bool>
+             </property>
+             <layout class="QHBoxLayout" name="horizontalLayout_pick">
+              <item>
+               <widget class="QPushButton" name="btn_pick_points">
+                <property name="font">
+                 <font>
+                  <pointsize>12</pointsize>
+                  <bold>true</bold>
+                 </font>
+                </property>
+                <property name="text">
+                 <string>点选对应点</string>
+                </property>
+                <property name="toolTip">
+                 <string>在图上依次点取目标点（左键加点 / 拖动已有点 / 右键删点）</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="pick_hint">
+                <property name="font">
+                 <font>
+                  <pointsize>9</pointsize>
+                 </font>
+                </property>
+                <property name="styleSheet">
+                 <string notr="true">color:#666666;</string>
+                </property>
+                <property name="text">
+                 <string/>
+                </property>
+                <property name="wordWrap">
+                 <bool>true</bool>
+                </property>
+               </widget>
+              </item>
+             </layout>
             </widget>
            </item>
           </layout>

@@ -602,6 +602,12 @@ class FlowEngineMixin(MainHost):
         if whole_key and params.get(whole_key, False):
             return 0, 0, img_w, img_h, roi_shape, ""
 
+        # ★ 批次7 目标1-M1b：声明 ui["roi"] = "none" 的算子（仿射 / 透视）用**对应点**
+        #   界定区域，不用 ROI ⇒ 一律整图。这样即便方案文件里留着过时的 roi_x/y/w/h，
+        #   也不会把这些节点悄悄裁成一小块。
+        if (getattr(spec, "ui", None) or {}).get("roi") == "none":
+            return 0, 0, img_w, img_h, roi_shape, ""
+
         # ★ 「继承」= 全图（默认档）
         if params.get("roi_inherit", True):
             return 0, 0, img_w, img_h, roi_shape, ""
@@ -651,6 +657,10 @@ class FlowEngineMixin(MainHost):
         #   否则裁剪后的图上会叠一个位置对不上的框（用户实测报过）。
         spec_ui = getattr(spec, "ui", None) or {}
         if not hide_roi and spec_ui.get("roi") == "draw_sync":
+            hide_roi = True
+        # ★ 批次7 目标1-M1b：不用 ROI 的算子（仿射 / 透视）也不画 ROI 框，
+        #   否则变换后的图上会叠一个跟结果对不上的黄框。
+        if not hide_roi and spec_ui.get("roi") == "none":
             hide_roi = True
         roi_info = (roi_x, roi_y, roi_w, roi_h, hide_roi, roi_shape, inherited)
 

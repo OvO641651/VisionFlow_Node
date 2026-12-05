@@ -28,6 +28,9 @@ ICON_KEYS = {
     "图像平移": "translate",
     "图像镜像": "flip",
     "图像裁剪": "crop",
+    # ★ 批次7 目标1-M1b：仿射 / 透视（同样先走灰方块兜底）
+    "仿射变换": "affine",
+    "透视变换": "perspective",
     "直线识别": "line",
     "圆识别": "circle",
     "人脸识别": "face",

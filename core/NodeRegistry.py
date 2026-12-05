@@ -191,6 +191,9 @@ from ops.process.RotateOps import ROTATE_SPECS        # noqa: E402
 from ops.process.TranslateOps import TRANSLATE_SPECS  # noqa: E402
 from ops.process.FlipOps import FLIP_SPECS            # noqa: E402
 from ops.process.CropOps import CROP_SPECS            # noqa: E402
+# ★ 批次7 目标1-M1b：仿射 / 透视（需点选交互，同样一节点一文件）
+from ops.process.AffineOps import AFFINE_SPECS           # noqa: E402
+from ops.process.PerspectiveOps import PERSPECTIVE_SPECS  # noqa: E402
 # ★ 批次6 目标1-M2b：「警告（测试用）」—— 只用于验证"出错变红 + 错误传播一跳"，不是业务算子
 from ops.process.WarnOps import WARN_SPECS
 # 图像源类（"采集"分组）：2026.10.14 起**一个节点一个文件**
@@ -217,6 +220,9 @@ _register_category(ROTATE_SPECS, KIND_PROCESS)       # 图像旋转
 _register_category(TRANSLATE_SPECS, KIND_PROCESS)    # 图像平移
 _register_category(FLIP_SPECS, KIND_PROCESS)         # 图像镜像
 _register_category(CROP_SPECS, KIND_PROCESS)         # 图像裁剪
+# ★ 批次7 目标1-M1b：仿射变换 / 透视变换（都改图、都改尺寸 ⇒ KIND_PROCESS；不用 ROI）
+_register_category(AFFINE_SPECS, KIND_PROCESS)       # 仿射变换
+_register_category(PERSPECTIVE_SPECS, KIND_PROCESS)  # 透视变换
 _register_category(WARN_SPECS, KIND_PROCESS)         # 警告（测试用，M2b 夹具）
 _register_category(IMAGE_SOURCE_SPECS, KIND_SOURCE)    # 图片源
 _register_category(VIDEO_SOURCE_SPECS, KIND_SOURCE)    # 视频源

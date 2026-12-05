@@ -359,6 +359,11 @@
                 </item>
                 <item>
                  <property name="text">
+                  <string>仿射变换</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
                   <string>灰度</string>
                  </property>
                 </item>
@@ -385,6 +390,11 @@
                 <item>
                  <property name="text">
                   <string>图像缩放</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>透视变换</string>
                  </property>
                 </item>
                 <item>

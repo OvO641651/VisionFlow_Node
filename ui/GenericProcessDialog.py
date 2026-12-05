@@ -29,6 +29,10 @@
     slider_int -> **QSlider + QSpinBox 双向联动**（2026.10.12 目标5-M2，用户要求）：
                   界面上就是"参数名 ──进度条── 数值"；滑块用真范围（拖不出界），
                   微调框沿用"软范围"（越界值可以先打完、提交时才夹回）。
+    label -> **只读文本行**（批次7 目标1-M1b 第 2 次修改）：占一整行、只显示 options["text"]，
+              **不参与参数存写**（不进 self.param_controls、不写 node.params、不参与行联动）。
+              用途：「源点（默认 = 图像四角）：」这种段标题 —— 用户 2026.12.5 要求把勾选框去掉、
+              把标题当一行说明文字常显。
 控件名字统一是 param_<参数名>，方便 findChild / 排查问题。
 
 行联动（2026.10.12 目标5-M2 加的通用能力）：
@@ -62,6 +66,10 @@ class GenericProcessDialog(LineParamsDialog):
         self.param_layout = None
         # 行联动表：[(行布局, 依赖的参数键, 允许的值列表)]，见 _build_param_rows / _apply_param_visibility
         self._linked_rows = []
+        # ★ 批次7 目标1-M1b 第 5 次修改：`enabled_when`（行**可编辑性**联动）
+        #   例：仿射「自定义 + 摆正」时目标点由算子自动算 ⇒ 行仍显示但灰掉，
+        #   避免「改了却不生效」的误导（visible_when 只能控显隐，控不了可编辑性）。
+        self._enabled_rows = []
         super().__init__(parent, node, main_window)
 
         self.spec = get_spec(node.name) if node is not None else None
@@ -176,6 +184,28 @@ class GenericProcessDialog(LineParamsDialog):
             widget = self._make_widget(key, kind, options)
             if widget is None:
                 continue
+            if kind == "label":
+                # ★ 批次7 目标1-M1b 第 2 次修改：只读文本行（段标题）。
+                #   占**一整行**、不配对「标签 + 控件」两列；也不进 param_controls
+                #   ⇒ 不参与参数存写、不会被 _load_params / _update_params 碰。
+                # ★ 第 3 次修改（用户 2026.12.5）：段标题也要能**跟随显隐**（例：目标点标题
+                #   只在「整图映射」档出现）⇒ 有 visible_when 时包一层行登记进 _linked_rows
+                #   （`_apply_param_visibility` 会把行里的控件一起 hide / show）。
+                condition = (options or {}).get("visible_when")
+                enabled = (options or {}).get("enabled_when")
+                if condition or enabled:
+                    label_row = QHBoxLayout()
+                    label_row.addWidget(widget)
+                    layout.addLayout(label_row)
+                    if condition:
+                        self._linked_rows.append(
+                            (label_row, condition[0], [str(value) for value in condition[1]]))
+                    if enabled:
+                        self._enabled_rows.append(
+                            (label_row, enabled[0], [str(value) for value in enabled[1]]))
+                else:
+                    layout.addWidget(widget)
+                continue
             self.param_controls[key] = widget
             row = QHBoxLayout()
             row.addWidget(QLabel("{0}:".format(label)))
@@ -187,6 +217,11 @@ class GenericProcessDialog(LineParamsDialog):
             if condition:
                 self._linked_rows.append(
                     (row, condition[0], [str(value) for value in condition[1]]))
+            # ★ 第 5 次修改：可编辑性联动（行仍在、但灰掉）
+            enabled = (options or {}).get("enabled_when")
+            if enabled:
+                self._enabled_rows.append(
+                    (row, enabled[0], [str(value) for value in enabled[1]]))
         self._bind_linked_rows()
         self._hint_to_bottom(layout)
         layout.addStretch(1)
@@ -195,10 +230,12 @@ class GenericProcessDialog(LineParamsDialog):
     # 行联动（目标5-M2）：按"被依赖参数的当前值"显示 / 隐藏某些行
     # ------------------------------------------------------------------
     def _bind_linked_rows(self):
-        """给"被依赖的控件"接上信号，并先按当前值算一次显隐"""
-        if not self._linked_rows:
+        """给"被依赖的控件"接上信号，并先按当前值算一次显隐 + 可编辑性"""
+        rows = list(getattr(self, "_linked_rows", None) or []) + \
+            list(getattr(self, "_enabled_rows", None) or [])
+        if not rows:
             return
-        for _row, dep_key, _allowed in self._linked_rows:
+        for _row, dep_key, _allowed in rows:
             widget = self.param_controls.get(dep_key)
             if widget is None:
                 continue
@@ -224,28 +261,54 @@ class GenericProcessDialog(LineParamsDialog):
             for index in range(child.count()):
                 GenericProcessDialog._set_item_visible(child.itemAt(index), visible)
 
+    @staticmethod
+    def _set_item_enabled(item, enabled):
+        """把布局项（控件或嵌套布局）里的所有控件启用 / 灰掉（`_set_item_visible` 的同构版）"""
+        if item is None:
+            return
+        widget = item.widget()
+        if widget is not None:
+            widget.setEnabled(enabled)
+            return
+        child = item.layout()
+        if child is not None:
+            for index in range(child.count()):
+                GenericProcessDialog._set_item_enabled(child.itemAt(index), enabled)
+
+    @staticmethod
+    def _dep_value(controls, dep_key):
+        """读"被依赖参数"的当前值（统一成字符串，和 allowed 列表比）"""
+        widget = controls.get(dep_key)
+        if widget is None:
+            return ""
+        if isinstance(widget, QComboBox):
+            return widget.currentText()
+        if isinstance(widget, QCheckBox):
+            return "True" if widget.isChecked() else "False"
+        if isinstance(widget, (QSpinBox, QDoubleSpinBox)):
+            return str(widget.value())
+        return ""
+
     def _apply_param_visibility(self, *_args):
         """
-        按被依赖参数的当前值显示 / 隐藏联动行。
+        按被依赖参数的当前值显示 / 隐藏联动行，并按 `enabled_when` 启用 / 灰掉。
 
         为什么必须 `setVisible(False)` 而不是"清空文字"：隐藏才会退出布局计算；
         只清空文字的话那一行还占着位置、标签还挂在那里（项目里踩过这个坑）。
         """
+        controls = getattr(self, "param_controls", None) or {}
         for row, dep_key, allowed in getattr(self, "_linked_rows", None) or []:
-            widget = self.param_controls.get(dep_key)
-            if widget is None:
+            if self.param_controls.get(dep_key) is None:
                 continue
-            if isinstance(widget, QComboBox):
-                current = widget.currentText()
-            elif isinstance(widget, QCheckBox):
-                current = "True" if widget.isChecked() else "False"
-            elif isinstance(widget, (QSpinBox, QDoubleSpinBox)):
-                current = str(widget.value())
-            else:
-                current = ""
-            visible = current in allowed
+            visible = self._dep_value(controls, dep_key) in allowed
             for index in range(row.count()):
                 self._set_item_visible(row.itemAt(index), visible)
+        for row, dep_key, allowed in getattr(self, "_enabled_rows", None) or []:
+            if self.param_controls.get(dep_key) is None:
+                continue
+            enabled = self._dep_value(controls, dep_key) in allowed
+            for index in range(row.count()):
+                self._set_item_enabled(row.itemAt(index), enabled)
         # 行显隐会改变内容最小宽 ⇒ 同步一次滚动区最小宽（窗口不允许被缩到裁掉控件）
         self._sync_scroll_min_width()
 
@@ -406,6 +469,13 @@ class GenericProcessDialog(LineParamsDialog):
             row.addWidget(edit)
             row.addWidget(browse)
             widget.edit = edit
+        elif kind == "label":
+            # ★ 批次7 目标1-M1b 第 2 次修改：只读文本行（段标题）。
+            #   单独一个 QLabel、**不包成"标签 + 控件"两列**（_build_param_rows 直接 addWidget 占整行）；
+            #   灰字 + 允许换行：长句子不会把窗口顶宽（教训见下面"该模块没有可调参数"那行）。
+            widget = QLabel(str(options.get("text", "")))
+            widget.setWordWrap(True)
+            widget.setStyleSheet("color:#555555;")
         else:
             return None
 
@@ -554,11 +624,21 @@ class GenericProcessDialog(LineParamsDialog):
         if not controls or self.node is None:
             return
         for key, _label, kind, options in list(getattr(self.spec, "param_specs", None) or []):
+            if kind == "label":
+                continue                # 只读文本行：不当参数读（M1b 第 2 次修改）
             widget = controls.get(key)
             if widget is None:
                 continue
             value = self.node.params.get(key, (options or {}).get("default"))
             self._set_widget_value(kind, widget, value)
+        # ★ 批次7 目标1-M1b 第 2 次修改：点选数值框按**输入图尺寸**做事
+        #   ① 仍是"自动"（键缺失 / -1）的框填成默认角点 —— 用户一开窗就看得见、能直接改；
+        #   ② 全部按图尺寸设上下限（静默夹紧，不出黄字，用户 2026.12.5 拍板 ②）。
+        #   ★ 第 3 次修改（用户 2026.12.5）：改由 `_fill_point_spins()` **自己判有没有真图**
+        #     —— 有图 ⇒ 0 / W-1；没图（刚建节点 / 没连线 / 上游没图）⇒ 全部显示 -1。
+        #     不再用 `_roi_img_size` 的 640×480 兜底判（那会让没图时显示 0 / 639）。
+        self._fill_point_spins()
+        self._apply_point_soft_limits()
 
     def _update_params(self):
         super()._update_params()        # 基本参数照旧存
@@ -579,19 +659,28 @@ class GenericProcessDialog(LineParamsDialog):
             # —— 画面上那个莫名其妙的黄框就是这么来的
             # （对话框曾经把"主窗口当前图的尺寸"当成 ROI 默认值写了进去，用户实测看到 512×512 的怪框）。
             for key in ("roi_x", "roi_y", "roi_w", "roi_h", "roi_shape", "roi_inherit",
-                        "roi_margin", "roi_source", "hide_roi"):
+                        "hide_roi"):
                 self.node.params.pop(key, None)
 
         controls = getattr(self, "param_controls", None) or {}
         for key, _label, kind, _options in list(getattr(self.spec, "param_specs", None) or []):
+            if kind == "label":
+                continue                # 只读文本行：不当参数存（M1b 第 2 次修改）
             widget = controls.get(key)
             if widget is None:
                 continue
             self.node.params[key] = self._widget_value(kind, widget)
 
+        # ★ 批次7 目标1-M1b 第 2 次修改：点框的值仍等于「默认角点」⇒ 不写进参数（保持"自动"）。
+        #   否则换一张尺寸不同的图，上一张图的尺寸就被写死了（用户 2026.12.5 的诉求）。
+        if hasattr(self, "_drop_default_point_keys"):
+            self._drop_default_point_keys()
+
     def _set_widget_value(self, kind, widget, value):
         if value is None:
             return
+        if kind == "label":
+            return                      # 只读文本行：没有值可写（M1b 第 2 次修改）
         if kind == "combo":
             widget.setCurrentText(str(value))
         elif kind == "int":
@@ -610,6 +699,8 @@ class GenericProcessDialog(LineParamsDialog):
             widget.spin.setValue(int(value))
 
     def _widget_value(self, kind, widget):
+        if kind == "label":
+            return None                 # 只读文本行：不参与参数存写（M1b 第 2 次修改）
         if kind == "combo":
             return widget.currentText()
         if kind == "int":

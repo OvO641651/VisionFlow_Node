@@ -41,6 +41,35 @@ def apply_to_roi(img, roi, func):
     return out
 
 
+# ★ 批次7 目标1-M1b（2026.12.5）：把"边界填充名 → cv2 模式/填充值"和"插值名 → cv2 标志"
+#   收成公共零件 —— 旋转 / 平移 / 缩放 / 仿射 / 透视五处共用一份（原来是 RotateOps 与
+#   TranslateOps 各抄一份，再抄第三份就是"新修法盖在旧修法上"的老毛病）。
+#   ★ 填充值必须给**三通道元组**：3 通道图传单值 255 只会填到 B 通道（变成纯蓝，M1a 踩过）。
+_BORDER_MODES = {
+    "黑": cv2.BORDER_CONSTANT,
+    "白": cv2.BORDER_CONSTANT,
+    "边缘复制": cv2.BORDER_REPLICATE,
+    "镜像": cv2.BORDER_REFLECT,
+}
+
+_INTERP_FLAGS = {
+    "最近邻": cv2.INTER_NEAREST,
+    "线性": cv2.INTER_LINEAR,
+    "立方": cv2.INTER_CUBIC,
+}
+
+
+def border_mode(name):
+    """边界填充名 → (cv2 边框模式, 填充值三通道元组)。认不出来的名字按「黑」。"""
+    value = (255, 255, 255) if name == "白" else (0, 0, 0)
+    return _BORDER_MODES.get(name, cv2.BORDER_CONSTANT), value
+
+
+def interp_flag(name):
+    """插值名 → cv2 插值标志。认不出来 / 没给 按「线性」。"""
+    return _INTERP_FLAGS.get(name, cv2.INTER_LINEAR)
+
+
 def odd_kernel(value, low, high):
     """把值夹进 [low, high] 并强制成奇数（卷积核尺寸必须奇数）"""
     value = max(low, min(high, int(value)))

@@ -159,8 +159,8 @@ check("㉓ 连线终点 = 下游上锚点（误差 < 1.5px）",
 from core.NodeRegistry import NODE_SPECS          # noqa: E402
 from core.flow_engine import _results_have_error as _rhe, _apply_run_states as _ars  # noqa: E402
 
-check("㉔ 「警告（测试用）」已注册（算子数 = 20）",
-      "警告（测试用）" in NODE_SPECS and len(NODE_SPECS) == 20, len(NODE_SPECS))
+check("㉔ 「警告（测试用）」已注册（算子数 = 22）",
+      "警告（测试用）" in NODE_SPECS and len(NODE_SPECS) == 22, len(NODE_SPECS))
 check("㉕ 它是处理类（透传不改图）", NODE_SPECS["警告（测试用）"].kind == "process")
 
 warn = w.add_flow_node("警告（测试用）", QPointF(700, 100))

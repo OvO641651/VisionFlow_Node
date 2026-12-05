@@ -430,6 +430,8 @@ VisionFlowNoed/                    （= git 根；目录名少个 d）
 | 图像处理 | **图像平移** | process | 3 | 水平 / 垂直位移（正 = 右 / 下）、边界填充；尺寸不变 ⇒ 可只动 ROI | `ops/process/TranslateOps.py` |
 | 图像处理 | **图像镜像** | process | 1 | 方向（水平 / 垂直 / 双向）；尺寸不变 ⇒ 可只动 ROI | `ops/process/FlipOps.py` |
 | 图像处理 | **图像裁剪** | process | 4 | X / Y / 宽 / 高（**宽高填 0 = 到边缘**）；★ 越界自动收紧 + 日志，完全在图外 ⇒ 跳过并标红 | `ops/process/CropOps.py` |
+| 图像处理 | **仿射变换** | process | 22 | ★ **变换类型四档**（2026.12.5）：缩放（尺度 / 宽高比 / 插值 / 填充）· 镜像（方向）· 平移（X / Y 距离）· 自定义（变换方向 + 源点 / 目标点 3 组 + 保持原尺寸 + 插值 + 填充）；前三档用**仿射矩阵 + warpAffine** 实现（与三个专用节点算法区分）；★ **不用 ROI**（`ui["roi"]="none"`）、自定义档点选交互；三点共线 / 顺序不对 ⇒ 标红 | `ops/process/AffineOps.py` |
+| 图像处理 | **透视变换** | process | 20 | 目标点 4 组 + 源点（默认 = 图像四角，可改）+ 保持原尺寸 + 插值 + 边界填充；★ **不用 ROI**、点选交互；任意三点共线 ⇒ 标红（OpenCV 自己会静默输出全黑） | `ops/process/PerspectiveOps.py` |
 | 图像处理 | 警告（测试用） | process | 0 | ——（**M2b 测试夹具**：图像透传，只往结果塞 `__error__`，用于验证「节点变红 + 错误传播一跳」，不是业务算子） | `ops/process/WarnOps.py` |
 | 检测 | **直线识别** | detect | 5 | Canny 低/高阈值、累加器阈值、最小线段长度、最大线段间隙 | `ops/detect/LineDetectOps.py` |
 | 检测 | **圆识别** | detect | 5 | dp、minDist、param1、param2、minRadius（maxRadius 界面未提供 = 0 不限） | `ops/detect/CircleDetectOps.py` |
@@ -449,7 +451,7 @@ VisionFlowNoed/                    （= git 根；目录名少个 d）
 
 ### 5.2 批次6 之后的算子清单（2026.12.2 实测，`core/NodeRegistry.py`）
 
-`NODE_SPECS` 共 **20 个 entry**：**19 个可用算子** + **1 个测试用节点**（批次7 目标1-M1a 加了 5 个几何变换）。
+`NODE_SPECS` 共 **22 个 entry**：**21 个可用算子** + **1 个测试用节点**（批次7 目标1-M1a 加了 5 个几何变换，M1b 又加了仿射 / 透视 2 个）。
 
 | 分组 | 算子 |
 |---|---|

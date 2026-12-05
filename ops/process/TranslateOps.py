@@ -6,35 +6,21 @@
 """
 import cv2
 
-from core.ImageOps import apply_to_roi, to_bgr
+from core.ImageOps import apply_to_roi, border_mode, to_bgr
 
 from core.ParamRules import clamp_int, read_int
 
 
-# 边界填充：黑 / 白 / 边缘复制 / 镜像（旋转、平移共用）
-_BORDER_MODES = {
-    "黑": cv2.BORDER_CONSTANT,
-    "白": cv2.BORDER_CONSTANT,
-    "边缘复制": cv2.BORDER_REPLICATE,
-    "镜像": cv2.BORDER_REFLECT,
-}
-
-
-def _border_mode(name):
-    """边界填充名 → (cv2 模式, 填充值)。
-
-    ★ 填充值必须给**三通道元组**：3 通道图传单值 255 只会填到 B 通道（变成纯蓝），
-      探针实测踩过这个坑（2026.12.3）。
-    """
-    value = (255, 255, 255) if name == "白" else (0, 0, 0)
-    return _BORDER_MODES.get(name, cv2.BORDER_CONSTANT), value
+# ★ 批次7 目标1-M1b（2026.12.5）：「边界填充名 → cv2 模式/填充值」的本地副本已删，
+#   改从 `core/ImageOps.border_mode()` 取（旋转 / 平移 / 仿射 / 透视共用一份）。
+#   保留说明是为了让后来人知道"别再抄回来"。
 
 
 def translate(img, roi, params):
     """图像平移：dx 为正向右、dy 为正向下；移出的部分用边界填充补。"""
     dx = int(params.get("shift_dx", 0))
     dy = int(params.get("shift_dy", 0))
-    border, bvalue = _border_mode(params.get("shift_border", "黑"))
+    border, bvalue = border_mode(params.get("shift_border", "黑"))
     matrix = None
 
     def _do(patch):

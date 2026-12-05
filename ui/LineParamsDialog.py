@@ -15,6 +15,8 @@ from PySide2.QtCore import Qt, QRectF, QTimer
 from core.NodeRegistry import SOURCE_KEY, AUTO_SOURCE, get_spec
 # 参数校验（批次4 目标4）：规则表写在各算子里，这里只负责"跑一遍 + 把结果显示出来"
 from core.ParamRules import run_validation
+# ★ 批次7 目标1-M1b：多点「点选对应点」窗口（纯代码搭、不占 .ui —— 与框选工具同一做法）
+from ui.PointSelectDialog import PointSelectDialog
 
 # ★ 批次7 目标1-M1a 第 15 次修改（2b）：「逐级求值」版的输入图。
 #   老 `_node_input_frame()` 追到起点就停（假设处理类不改尺寸），批次7 起裁剪/缩放/旋转
@@ -55,6 +57,58 @@ def _node_preview_frame(main_window, node):
     if frame is None:
         frame = getattr(main_window, "current_static_image", None)
     return frame
+
+
+# ======================================================================
+# ★ 批次7 目标1-M1b 第 2 次修改：「点选对应点」两组点（源点 / 目标点）的公用口径
+#
+# 用户 2026.12.5 拍板 ①「摆正，也就是我上面说的源点和目标点反了的问题」：
+#     · 「摆正」档   ⇒ 点选 / 手填写的是**源点**，目标点由算子自动算；
+#     · 「整图映射」档 ⇒ 点选 / 手填写的是**目标点**（老语义）。
+# 下面两个常量是**文案即口径**（与 ops/process/AffineOps.py / PerspectiveOps.py 的
+# DIR_FIX / DIR_MAP 同值）：改文案要两边一起改。
+# ======================================================================
+PICK_DIR_FIX = "摆正"          # 摆正档：点选写 *_src*
+PICK_DIR_MAP = "整图映射"      # 整图映射档：点选写 *_dst*
+
+# 点参数键的形状：<前缀>_(src|dst)<序号><x|y>（如 aff_src1x / per_dst4y）
+POINT_BASES = ("src", "dst")
+
+
+def default_point_corners(width, height, count=3):
+    """缺省角点 = 输入图的角点（**统一用 W-1 / H-1**）。
+
+    与 `ops/process/AffineOps.py::default_corners()` / `PerspectiveOps.py` 同一口径
+    （两边各写一份，不让 ui 去 import 算子模块）：
+        count=4 ⇒ 左上 / 右上 / 右下 / 左下（顺时针）
+        count=3 ⇒ 左上 / 右上 / 左下
+    """
+    w = max(0, int(width) - 1)
+    h = max(0, int(height) - 1)
+    if int(count) == 4:
+        return [(0, 0), (w, 0), (w, h), (0, h)]
+    return [(0, 0), (w, 0), (0, h)]
+
+
+def is_point_key(key):
+    """这个参数键是不是"对应点"的数值框（`<前缀>_src1x` / `<前缀>_dst3y` …）。
+
+    ★ 别用 `"src" in key` 这种宽松判断：ROI 那套（roi_x / roi_y / roi_w / roi_h）里
+      没有 src / dst，但其它算子的键以后可能撞上 —— 这里按"`_src<数字>x|y`"精确认。
+    """
+    text = str(key or "")
+    if len(text) < 2 or text[-1] not in ("x", "y"):
+        return False
+    stem = text[:-1]
+    for base in POINT_BASES:
+        marker = "_" + base
+        pos = stem.rfind(marker)
+        if pos < 0:
+            continue
+        tail = stem[pos + len(marker):]
+        if tail.isdigit() and int(tail) >= 1:
+            return True
+    return False
 
 # ===== 用于在弹窗中显示图片并绘制框选的画布 =====
 class ROISelectGraphicsView(QGraphicsView):
@@ -363,12 +417,9 @@ class LineParamsDialog(QDialog):
         self.spin_roi_y = self.ui.findChild(QSpinBox, "spin_roi_y")
         self.spin_roi_w = self.ui.findChild(QSpinBox, "spin_roi_w")
         self.spin_roi_h = self.ui.findChild(QSpinBox, "spin_roi_h")
-        # "外扩"：ROI 创建选"继承上游"时，在上游那块框外再扩多少像素（默认 0）
-        self.spin_roi_margin = self.ui.findChild(QSpinBox, "spin_roi_margin")
-        self.label_roi_margin = self.ui.findChild(QLabel, "label_roi_margin")
-        # "继承自"：继承上游的"ROI 框"还是上游"检出的结果外接框"
-        self.combo_roi_source = self.ui.findChild(QComboBox, "combo_roi_source")
-        self.label_roi_source = self.ui.findChild(QLabel, "label_roi_source")
+        # ★ 批次7 目标1-M1b：`spin_roi_margin` / `combo_roi_source` 的 findChild 已删 ——
+        #   这两个控件在 .ui 里也一并删除（M1a 第 3 次修改后它们就成了没人读的孤儿 UI，
+        #   引擎早已不读 roi_margin / roi_source，但 roi_margin 还会跟着进 .vfproj）。
 
         # 获取 "ROI参数" 这个按钮，用来实现下面 XYWH 的显示与隐藏
         self.btn_roi_toggle = self.ui.findChild(QPushButton, "btn_roi_toggle")
@@ -435,6 +486,16 @@ class LineParamsDialog(QDialog):
         if self.btn_use_upstream:
             self.btn_use_upstream.clicked.connect(self.on_use_upstream)
 
+        # ★ 批次7 目标1-M1b（用户 2026.12.5 拍板）：「点选对应点」按钮（仿射 / 透视用）。
+        #   ★ 它**不能放在「ROI区域」里** —— 那两个算子声明 ui["roi"] = "none"，
+        #     整块 ROI 区会被隐藏，按钮会被一起藏掉 ⇒ 放在「图像输入」下面的单独一行。
+        #   显隐由能力声明 ui["pick"] 决定（数据驱动，dialog 里不写节点名）。
+        self.pick_row_widget = self.ui.findChild(QWidget, "pick_row_widget")
+        self.btn_pick_points = self.ui.findChild(QPushButton, "btn_pick_points")
+        self.pick_hint = self.ui.findChild(QLabel, "pick_hint")
+        if self.btn_pick_points:
+            self.btn_pick_points.clicked.connect(self.on_pick_points)
+
         # 界面初始化与事件绑定
         self.roi_params_widget.setVisible(True) # 控件是否可见，用于选择继承时隐藏 XYWH 部分
         self.btn_roi_toggle.setText("ROI参数 ▲") # 设置 "ROI参数" 这个按钮的箭头形式
@@ -466,7 +527,7 @@ class LineParamsDialog(QDialog):
         #   回车不会被任何按钮截走，微调框里的值正常提交（interpretText → valueChanged 夹回范围）。
         #   ★ 故意**不**把「确定」设成默认按钮：那样回车 = 连续执行 + 关窗，是新的"手滑"风险。
         for _btn_name in ("btn_select", "btn_use_upstream", "btn_roi_toggle",
-                          "btn_run", "btn_cont", "btn_ok"):
+                          "btn_pick_points", "btn_run", "btn_cont", "btn_ok"):
             _btn = getattr(self, _btn_name, None)
             if _btn is None:
                 continue
@@ -723,10 +784,6 @@ class LineParamsDialog(QDialog):
                     if upstream_box is not None:
                         self._fill_roi_spins(upstream_box)
 
-            # 读取并恢复"继承"时向外扩的像素数（默认 0 = 与上游完全重合）
-            if self.spin_roi_margin:
-                self.spin_roi_margin.setValue(params.get("roi_margin", 0))
-
             # ★ 第 16 次修改：ROI 阈值按**输入图尺寸**设（静默夹紧，无提示）
             self._apply_roi_soft_limits(default_w, default_h)
 
@@ -952,7 +1009,8 @@ class LineParamsDialog(QDialog):
         #     ⇒ 直接在这里按 `sizeHint()` 算目标高度，**不依赖定时器** ✓
         if not getattr(self, "_hint_height_reserved", False):
             self._hint_height_reserved = True
-            if getattr(self, "hint_basic", None) is not None:
+            if (getattr(self, "hint_basic", None) is not None
+                    and self._roi_cap() != "none"):     # ★ M1b：ROI 整块不显示时不预留
                 _need = self.sizeHint().height() + 36    # 提示两行（10pt 字 + 行距）
                 if self.height() < _need:
                     self.resize(self.width(), _need)
@@ -962,6 +1020,14 @@ class LineParamsDialog(QDialog):
         #   ⇒ 在这里（所有重排动作之后）再固化一次，宽高都已 setFixedSize ⇒ 不会再动 ✓
         if hasattr(self, "_pin_roi_layout"):
             self._pin_roi_layout()
+        # ★ 批次7 目标1-M1b 第 2 次修改：show 之后布局才定稿 ⇒ **这时才知道竖向滚动条在不在**，
+        #   把竖向条吃掉的那 14px 补进"滚动区最小宽"（否则右侧微调框会被裁掉几像素，
+        #   `dsh_dlg_width_check` 会抓到：内容 228 > 视口 214）。
+        #   ★ 不用 QTimer.singleShot —— 见上面第 8 次修改的教训（无头下 0ms 回调不触发）。
+        try:
+            self._sync_scroll_min_width()
+        except Exception as exc:
+            sys.stderr.write("showEvent._sync_scroll_min_width 失败: %r\n" % (exc,))
 
     def _reserve_hint_height(self):
         """★ 第 8 次修改：一次性把窗口高度**预留**出「提示行两行字」的位置（幂等）。
@@ -1143,11 +1209,7 @@ class LineParamsDialog(QDialog):
             # 保存"ROI创建"的选择（继承 = 用上游结果的包围盒当 ROI，也就是"结果数据流"）
             self.node.params["roi_inherit"] = self.roi_inherit.isChecked()
 
-            # 保存"继承"时向外扩的像素数
-            if self.spin_roi_margin:
-                self.node.params["roi_margin"] = self.spin_roi_margin.value()
-
-            # ★ 批次7 目标1-M1a 第 3 次修改：「继承自」已废弃，不再写入 roi_source
+            # ★ 批次7 目标1-M1b：不再写 roi_margin / roi_source（孤儿键，引擎早已不读）
 
             # 顺手把图像源绑定也存一次（正常情况下下拉框一变就已经存过了）
             self._save_input_source()
@@ -1330,12 +1392,25 @@ class LineParamsDialog(QDialog):
         "圆"窗口的标签 + 微调框需要 255px，而 .ui 允许把窗口缩到 274px（视口只剩 226px）
         ⇒ 手动缩到最小时右侧控件被切；"输出图像"窗口那次是下拉框太长顶出去的。
         抬高**最小宽**（不碰 sizeHint / 默认宽度）之后，Qt 自己就不会再把窗口缩到裁掉控件。
+
+        ★ 批次7 目标1-M1b 第 2 次修改：**竖向滚动条一出现就吃掉 ~14px 视口宽** —— 内容高的
+          窗口（比如「透视变换」：源点 8 行 + 目标点 8 行）在矮窗口里既出竖向条、又正好宽出
+          那 14px ⇒ 右侧微调框被裁掉 2px（`dsh_dlg_width_check` 实测抓到）。
+          所以这里把竖向条自己的宽度也算进"内容要占的宽"里。
         """
         scroll = getattr(self, "run_params_scroll", None)
         content = scroll.widget() if scroll is not None else None
         if content is None:
             return
-        scroll.setMinimumWidth(content.minimumSizeHint().width())
+        need = content.minimumSizeHint().width()
+        bar = None
+        try:
+            bar = scroll.verticalScrollBar()
+        except Exception as exc:            # 别静默吞（教训：except 吞异常会伪装成"没生效"）
+            sys.stderr.write("_sync_scroll_min_width.bar 失败: %r\n" % (exc,))
+        if bar is not None and bar.isVisible():
+            need += bar.sizeHint().width()
+        scroll.setMinimumWidth(need)
 
     def _grow_for_hint(self, label):
         """
@@ -1502,42 +1577,513 @@ class LineParamsDialog(QDialog):
         else:
             self.btn_roi_toggle.setText("ROI参数 ▼")
 
-    def _set_roi_margin_visible(self, visible):
-        """显示 / 隐藏"外扩"这一行（只有 ROI 创建 = 继承上游 时才用得上）"""
-        if self.label_roi_margin:
-            self.label_roi_margin.setVisible(visible)
-        if self.spin_roi_margin:
-            self.spin_roi_margin.setVisible(visible)
+    # ★ 批次7 目标1-M1b：`_set_roi_margin_visible` / `_set_roi_source_visible` /
+    #   `_set_roi_source_to_ui` / `_roi_source_from_ui` / `ROI_SOURCE_ITEMS` 五个
+    #   "孤儿 UI"已整体删除（控件在 .ui 里也删了，残留 0 处）。
 
-    # "继承自"下拉框的两项与内部取值的对应关系（用文字匹配，不依赖 PySide2 的 findData）
-    ROI_SOURCE_ITEMS = (("roi", "上游 ROI 框"), ("result", "上游结果框"))
+    # ------------------------------------------------------------------
+    # ★ 批次7 目标1-M1b：「点选对应点」（仿射 / 透视）
+    # ------------------------------------------------------------------
+    def _pick_config(self):
+        """读算子声明的「点选」能力：
 
-    def _set_roi_source_to_ui(self, key):
-        """把 params 里的 roi_source 反映到下拉框上（认不出来时按默认的"上游 ROI 框"）"""
-        if not self.combo_roi_source:
+            ui["pick"] = {"count": 4, "src": "per_src", "dst": "per_dst"}
+
+        ★ 第 2 次修改（用户 2026.12.5 拍板 ①）：从 `{prefix, count}` 改成 `{count, src, dst}`
+          —— 因为两档方向要写**不同的组**（摆正写源点、整图映射写目标点）。
+          老结构（只有 prefix）也认，见 `_pick_prefix()` / `_pick_base()`。
+        """
+        ui = getattr(getattr(self, "spec", None), "ui", None) or {}
+        pick = ui.get("pick")
+        return pick if isinstance(pick, dict) else None
+
+    def _apply_pick_caps(self):
+        """按声明显隐「点选对应点」那一行。
+
+        ★ 第 5 次修改：除了"算子声明了 pick"，还要满足声明的**档位条件**
+          （仿射的 `pick.mode_key = aff_mode` / `mode_value = 自定义`）——
+          缩放 / 镜像 / 平移 三档给的是参数，点选没有意义 ⇒ 整行不显示。
+        """
+        pick = self._pick_config()
+        row = getattr(self, "pick_row_widget", None)
+        if row is None:
             return
-        text = dict(self.ROI_SOURCE_ITEMS).get(key, "上游 ROI 框")
-        for index in range(self.combo_roi_source.count()):
-            if self.combo_roi_source.itemText(index) == text:
-                self.combo_roi_source.setCurrentIndex(index)
-                return
+        self._bind_pick_mode()
+        row.setVisible(bool(pick) and self._pick_mode_ok())
+        if pick:
+            self._sync_pick_hint()
+            if self._roi_cap() == "none":
+                self._loosen_basic_page_for_none()
 
-    def _roi_source_from_ui(self):
-        """从下拉框读出 roi_source（默认 roi = 继承上游的 ROI 框）"""
-        if not self.combo_roi_source:
-            return "roi"
-        current = self.combo_roi_source.currentText()
-        for key, text in self.ROI_SOURCE_ITEMS:
-            if text == current:
-                return key
-        return "roi"
+    # ------------------------------------------------------------------
+    # ★ 第 5 次修改：「点选对应点」按「变换类型」显隐
+    # ------------------------------------------------------------------
+    def _param_default(self, key):
+        """从 param_specs 的 options["default"] 取默认值（改文案 / 默认值不用改这里）"""
+        for name, _label, _kind, options in list(getattr(getattr(self, "spec", None),
+                                                       "param_specs", None) or []):
+            if name == key:
+                return str((options or {}).get("default") or "")
+        return ""
 
-    def _set_roi_source_visible(self, visible):
-        """显示 / 隐藏"继承自"这一行（只有选"继承上游"时才用得上）"""
-        if self.label_roi_source:
-            self.label_roi_source.setVisible(visible)
-        if self.combo_roi_source:
-            self.combo_roi_source.setVisible(visible)
+    def _pick_mode_ok(self):
+        """当前档位要不要显示「点选对应点」：声明的 `mode_key` 取到 `mode_value` 才算。
+
+        没声明 `mode_key` 的算子（透视变换）恒为 True。读值顺序与旧 `_pick_direction` 一致：
+        **先看界面控件**（用户可能刚切档、还没保存）→ 再看 params → 最后回退声明的默认值。
+        """
+        pick = self._pick_config() or {}
+        key = pick.get("mode_key")
+        if not key:
+            return True
+        want = str(pick.get("mode_value") or "")
+        controls = getattr(self, "param_controls", None) or {}
+        combo = controls.get(key)
+        if combo is not None and hasattr(combo, "currentText"):
+            current = str(combo.currentText() or "")
+        elif self.node is not None:
+            current = str(self.node.params.get(key) or self._param_default(key))
+        else:
+            current = self._param_default(key)
+        return current == want
+
+    def _bind_pick_mode(self):
+        """把「变换类型」下拉接到 pick 行刷新上（幂等；控件/声明没到位就什么都不做）"""
+        if getattr(self, "_pick_mode_bound", False):
+            return
+        pick = self._pick_config() or {}
+        key = pick.get("mode_key")
+        if not key:
+            return
+        combo = (getattr(self, "param_controls", None) or {}).get(key)
+        if combo is None or not hasattr(combo, "currentIndexChanged"):
+            return
+        try:
+            combo.currentIndexChanged.connect(lambda *_args: self._refresh_pick_row())
+            self._pick_mode_bound = True
+        except Exception as exc:      # 别静默吞
+            sys.stderr.write("_bind_pick_mode 失败: %r\n" % (exc,))
+
+    def _refresh_pick_row(self):
+        """切「变换类型」后：刷新点选行 + 同步滚动区最小宽（窗口尺寸不跳）"""
+        self._apply_pick_caps()
+        try:
+            self._sync_scroll_min_width()
+        except Exception as exc:      # 别静默吞
+            sys.stderr.write("_refresh_pick_row 失败: %r\n" % (exc,))
+
+    def _loosen_basic_page_for_none(self):
+        """★ M1b：ROI 整块不显示时，「图像输入」组会把基本参数页撑高、点选按钮被顶到最下面
+        （用户看就是一大片空白）。这里给它松绑：组不再抢布局高度 + 页尾补一根弹簧。
+        ★ 只做「改 stretch + 加弹簧」两件事，**不搬控件**（M1a 教训：搬控件会改 sizeHint）。"""
+        lay = self.ui.findChild(QVBoxLayout, "verticalLayout_4")
+        if lay is None or getattr(self, "_basic_loosened", False):
+            return
+        try:
+            lay.setStretch(0, 0)      # 「图像输入」组按内容高度
+            lay.addStretch(1)         # 多余高度全落到页尾
+            self._basic_loosened = True
+        except Exception as exc:      # 别静默吞
+            import sys as _sys
+            _sys.stderr.write("_loosen_basic_page_for_none 失败: %r" % (exc,))
+
+    def _sync_pick_hint(self):
+        """提示行：已设置几组**源点**（数据读 node.params —— 数值框在「运行参数」页）。
+
+        ★ 第 4 次修改（用户 2026.12.5）：「点选对应点」**两档都写源点** ⇒ 文案不再随档位切换。
+          用户原话：「现在把"选择"整图映射"是，"点选对应点"是选择目标点的"的功能去除，
+          选择"整图映射"时，"点选对应点"按钮保存原本的选择源点的功能。」
+        """
+        label = getattr(self, "pick_hint", None)
+        if label is None:
+            return
+        pick = self._pick_config() or {}
+        count = self._pick_count(pick)
+        base = self._pick_base("src")
+        done = 0
+        if self.node is not None:
+            for index in range(1, count + 1):
+                px = self._pick_param_int(self.node.params, "%s%dx" % (base, index))
+                py = self._pick_param_int(self.node.params, "%s%dy" % (base, index))
+                if px >= 0 and py >= 0:
+                    done += 1
+        label.setText("源点：默认 = 图像四角（可点选修改）· 已设置 %d / %d 组" % (done, count))
+
+    @staticmethod
+    def _pick_count(pick):
+        try:
+            return max(1, int((pick or {}).get("count", 3)))
+        except (TypeError, ValueError):
+            return 3
+
+    @staticmethod
+    def _pick_param_int(params, key):
+        """读一个点坐标（缺 / 非数字 ⇒ -1，表示"未设置"）"""
+        try:
+            return int((params or {}).get(key, -1))
+        except (TypeError, ValueError):
+            return -1
+
+    def _pick_prefix(self):
+        """从 ui["pick"] 的 src/dst 基名里取公共前缀（`aff_src` → `aff`）。
+
+        ★ 第 2 次修改：pick 的结构从 `{prefix, count}` 改成 `{count, src, dst}`。
+          这里两种都认（老结构只有 prefix=xxx_dst），免得声明漏改一处就整行失灵。
+        """
+        pick = self._pick_config() or {}
+        for group in ("src", "dst"):
+            base = str(pick.get(group) or "")
+            for suffix in ("_src", "_dst"):
+                if base.endswith(suffix):
+                    return base[: -len(suffix)]
+        prefix = str(pick.get("prefix") or "")
+        for suffix in ("_src", "_dst"):
+            if prefix.endswith(suffix):
+                return prefix[: -len(suffix)]
+        return prefix
+
+    def _pick_base(self, group):
+        """`src` / `dst` ⇒ 参数基名（aff_src / aff_dst）"""
+        pick = self._pick_config() or {}
+        base = str(pick.get(group) or "")
+        if base:
+            return base
+        return "%s_%s" % (self._pick_prefix(), group)
+
+    def _pick_direction(self):
+        """当前方向档：**优先读界面上的下拉框**（用户可能刚改还没保存），其次读 node.params。
+
+        ★ 为什么先看控件：「点选对应点」按钮和提示行要在**切档的当下**就跟着变
+          （用户 2026.12.5：点了「整图映射」就该点目标点，不用先关窗再开）；
+          控件还没建出来（__init__ 早期）才退回参数 / 声明表里的 default。
+        ★ 不钉死字符串：默认值从 param_specs 的 options["default"] 取（改文案不用改这里）。
+        """
+        prefix = self._pick_prefix()
+        default = PICK_DIR_FIX
+        for key, _label, _kind, options in list(getattr(getattr(self, "spec", None),
+                                                       "param_specs", None) or []):
+            if key == prefix + "_dir":
+                default = str((options or {}).get("default") or PICK_DIR_FIX)
+                break
+        controls = getattr(self, "param_controls", None) or {}
+        combo = controls.get(prefix + "_dir")
+        if combo is not None and hasattr(combo, "currentText"):
+            return str(combo.currentText() or default)
+        if self.node is not None:
+            return str(self.node.params.get(prefix + "_dir", default) or default)
+        return default
+
+    def _dst_is_auto(self):
+        """摆正档 ⇒ **目标点由算子自动算**（忽略 `*_dst*`，保存时一律 pop）。
+
+        ★ 第 4 次修改：本方法原来是 `_pick_writes_src()`（用来决定点选写哪组），
+          现在「点选永远写源点」⇒ 它只剩这一个含义，改名免得后人误会。
+          ★ 这个判断**不能少**：整图映射档手填的目标点必须留在参数里。
+        """
+        return self._pick_direction() == PICK_DIR_FIX
+
+    def on_pick_points(self):
+        """点「点选对应点」：在图上依次点 count 个点，回来后写进参数（并同步数值框）。
+
+        ★ 第 4 次修改（用户 2026.12.5）：「点选对应点」**两档都写源点**、**永远按顺时针自动排序**。
+          整图映射档的**目标点不再有"点选"入口**，只能手填（8 个数值行保留、语义不变）。
+          用户原话：「现在把"选择"整图映射"是，"点选对应点"是选择目标点的"的功能去除……」
+        """
+        pick = self._pick_config()
+        if not pick or self.node is None:
+            return
+        frame = _node_preview_frame(self.main_window, self.node)
+        if frame is None:
+            self._show_pick_issue("没有可用图像：请先导入图片 / 选中带图的上游")
+            return
+        count = self._pick_count(pick)
+        # ★ 第 4 次修改：**永远**写源点、**永远**顺时针排序（不再按档位分流）
+        base = self._pick_base("src")
+        dialog = PointSelectDialog(frame, count=count, node_name=self.node.name,
+                                   sort_clockwise=True, parent=self)
+        if dialog.exec_() != QDialog.Accepted:
+            return
+        points = dialog.get_points()
+        if len(points) != count:
+            self._show_pick_issue("只点了 %d 个点（需要 %d 个）" % (len(points), count))
+            return
+        # ★ 第 3 次修改（用户 2026.12.5 报的 628）：回写前**再按输入图尺寸夹一次**
+        #   （点选窗口已经夹过，这里是双保险 —— 628 就是「窗口没夹」漏进来的）。
+        try:
+            frame_h, frame_w = frame.shape[:2]
+        except Exception:
+            frame_h, frame_w = 0, 0
+        max_x = max(0, int(frame_w) - 1)
+        max_y = max(0, int(frame_h) - 1)
+        controls = getattr(self, "param_controls", None) or {}
+        for index, (px, py) in enumerate(points, start=1):
+            px = max(0, min(max_x, int(px)))
+            py = max(0, min(max_y, int(py)))
+            for key, value in (("%s%dx" % (base, index), int(px)),
+                               ("%s%dy" % (base, index), int(py))):
+                self.node.params[key] = value
+                widget = controls.get(key)
+                if widget is not None:
+                    widget.blockSignals(True)     # ★ 别让填值触发重排 / 联动（M1a 教训）
+                    try:
+                        widget.setValue(value)
+                    finally:
+                        widget.blockSignals(False)
+        self._sync_pick_hint()
+
+    def _show_pick_issue(self, text):
+        """点选的短提示写在「点选」那一行（hint_basic 所在整块对 none 档是隐藏的）"""
+        label = getattr(self, "pick_hint", None)
+        if label is None:
+            return
+        label.setText(str(text))
+
+    # ------------------------------------------------------------------
+    # ★ 批次7 目标1-M1b 第 2 次修改：对应点的**默认角点**与**上下限**
+    #
+    # 用户原话（2026.12.5 拍板 ②）：「把"源点=图像四角"后面的选择框去除，并把文本改为
+    #   "源点()："，下面的数值默认值为图像的尺寸……还需要为数值设置上限和下限值，
+    #   现在源点的数值可以设置得远超过图像原本的尺寸。目标点的数值也同样需要数值上限和下限值。
+    #   当数值为负值时自动填充为下限值……参考节点窗口的ROI参数的数值方式的代码。」
+    # ⇒ 做法照 ROI 那套：写 `_soft_min` / `_soft_max` + 静默 `_clamp_soft_range`，**不出黄字**。
+    # ------------------------------------------------------------------
+    def _point_bases(self):
+        """当前算子要摆的两组点基名：[(基名, 组名)]，如 [("aff_src","src"), ("aff_dst","dst")]"""
+        if not self._pick_config():
+            return []
+        return [(self._pick_base(group), group) for group in ("src", "dst")]
+
+    def _point_img_size(self, img_w=None, img_h=None):
+        """输入图尺寸：显式传了就用，没传就用 `_roi_img_size`（父类 _load_params 记的同一份口径）"""
+        if img_w is None or img_h is None:
+            size = getattr(self, "_roi_img_size", None)
+            if size is None:
+                return None
+            img_w, img_h = size
+        try:
+            iw, ih = int(img_w), int(img_h)
+        except (TypeError, ValueError):
+            return None
+        if iw <= 0 or ih <= 0:
+            return None
+        return iw, ih
+
+    def _point_input_size(self):
+        """点框用的输入图尺寸 —— **判的是「有没有真图」**（不是 `_roi_img_size` 的 640×480 兜底）。
+
+        ★ 第 3 次修改（用户 2026.12.5）：没图（刚建节点 / 没连线 / 上游没图）⇒ 点框显示 -1；
+          有图 ⇒ 0 / W-1；上游是裁剪 / 缩放 ⇒ 用**逐级求值**后的尺寸（与裁剪下游的 ROI 同一套）。
+        :return: (W, H) 或 None
+        """
+        if self.node is None:
+            return None
+        try:
+            frame = _node_preview_frame(self.main_window, self.node)
+        except Exception as exc:          # 别静默吞
+            sys.stderr.write("_point_input_size 失败: %r\n" % (exc,))
+            return None
+        if frame is None:
+            return None
+        try:
+            height, width = frame.shape[:2]
+        except Exception:
+            return None
+        if int(width) <= 0 or int(height) <= 0:
+            return None
+        return int(width), int(height)
+
+    def _reset_point_spins_to_unset(self):
+        """没有输入图 ⇒ 所有点框显示 **-1**（= 自动），并把上下限放宽到能容纳 -1。
+
+        ★ 用户 2026.12.5：「刚创建节点 / 连线或上游没有图片时默认值为 -1；上游有图时自动读尺寸」。
+          必须先放软范围再 setValue，否则 -1 会被 `_clamp_soft_range` 夹成 0（下限本来是 0）。
+        """
+        controls = getattr(self, "param_controls", None) or {}
+        blocked = []
+        try:
+            for key, box in list(controls.items()):
+                if not is_point_key(key) or not isinstance(box, (QSpinBox, QDoubleSpinBox)):
+                    continue
+                if not box.property("_soft_ready"):
+                    self._apply_soft_range(box)
+                box.blockSignals(True)
+                blocked.append(box)
+                box.setRange(min(int(box.minimum()), -1), max(int(box.maximum()), 100000))
+                box.setProperty("_soft_min", -1)
+                box.setProperty("_soft_max", 100000)
+                box.setValue(-1)
+        except Exception as exc:
+            sys.stderr.write("_reset_point_spins_to_unset 失败: %r\n" % (exc,))
+        finally:
+            for box in blocked:
+                try:
+                    box.blockSignals(False)
+                except RuntimeError:
+                    continue
+
+    def _fill_point_spins(self, img_w=None, img_h=None):
+        """把「自动」的点框填成**默认角点**（用户 2026.12.5：「一开始都不知道这里还可以调节尺寸」）。
+
+        判据：键缺失 / 值 < 0（= UNSET 哨兵）⇒ 这一格用默认角点；其余照参数原值填。
+        ★ 填值时 `blockSignals(True)`（M1a 教训：填值会触发重排 / 夹紧，框的位置会漂），
+          填完只统一走一次布局固化（`_sync_scroll_min_width`）。
+        """
+        size = self._point_input_size()
+        if img_w is not None and img_h is not None:
+            size = self._point_img_size(img_w, img_h)
+        if size is None or self.node is None:
+            # ★ 第 3 次修改：没有真图 ⇒ 全部显示 -1（不再拿 640×480 兜底冒充图像尺寸）
+            if self.node is not None:
+                self._reset_point_spins_to_unset()
+            return
+        iw, ih = size
+        controls = getattr(self, "param_controls", None) or {}
+        count = self._pick_count(self._pick_config() or {})
+        corners = default_point_corners(iw, ih, count)
+        pending = []
+        for base, _group in self._point_bases():
+            for index in range(1, count + 1):
+                corner_x, corner_y = corners[index - 1]
+                for axis, fallback in (("x", corner_x), ("y", corner_y)):
+                    key = "%s%d%s" % (base, index, axis)
+                    widget = controls.get(key)
+                    if widget is None:
+                        continue
+                    value = self._pick_param_int(self.node.params, key)
+                    if value < 0:
+                        value = int(fallback)
+                    pending.append((widget, value))
+        blocked = []
+        try:
+            for widget, _value in pending:
+                widget.blockSignals(True)
+                blocked.append(widget)
+            for widget, value in pending:
+                widget.setValue(int(value))
+        finally:
+            for widget in blocked:
+                widget.blockSignals(False)
+        if pending:
+            # 填完只走一次布局固化（幂等；也能把滚动区最小宽同步给新内容）
+            try:
+                self._sync_scroll_min_width()
+            except Exception as exc:
+                sys.stderr.write("_fill_point_spins.sync_width 失败: %r\n" % (exc,))
+
+    def _apply_point_soft_limits(self, img_w=None, img_h=None):
+        """按输入图尺寸给所有对应点数值框设阈值（**静默**夹紧，不出任何提示）。
+
+        · X ∈ [0, 图宽-1]、Y ∈ [0, 图高-1]；**负数自动变 0**（= 下限）
+        · 写法照 `_apply_roi_soft_limits()`：① 先放宽控件自身硬范围（否则 setValue 会被截）
+          ② 真范围写进 `_soft_min` / `_soft_max`（`_clamp_soft_range` 靠它生效）
+          ③ 当前值越界就静默夹回
+        """
+        size = self._point_input_size()
+        if img_w is not None and img_h is not None:
+            size = self._point_img_size(img_w, img_h)
+        if size is None:
+            # ★ 第 3 次修改：没图 ⇒ 上下限放宽到能容纳 -1（否则 -1 会被夹成 0）
+            self._reset_point_spins_to_unset()
+            return
+        iw, ih = size
+        controls = getattr(self, "param_controls", None) or {}
+        for key, box in list(controls.items()):
+            if not is_point_key(key):
+                continue
+            if not isinstance(box, (QSpinBox, QDoubleSpinBox)):
+                continue
+            low = 0
+            high = max(0, iw - 1) if key.endswith("x") else max(0, ih - 1)
+            if not box.property("_soft_ready"):
+                self._apply_soft_range(box)
+            # ① 放宽控件自身硬范围，保证能装下新的上下限
+            span = max(abs(high), 1) * 2
+            try:
+                hard_lo = min(int(box.minimum()), low - 1)
+                hard_hi = max(int(box.maximum()), high + span)
+                box.blockSignals(True)
+                try:
+                    box.setRange(hard_lo, hard_hi)
+                finally:
+                    box.blockSignals(False)
+            except Exception as exc:
+                sys.stderr.write("_apply_point_soft_limits.setRange 失败: %r\n" % (exc,))
+            # ② 真范围 ⇒ `_clamp_soft_range` 生效
+            box.setProperty("_soft_min", low)
+            box.setProperty("_soft_max", high)
+            # ③ 当前值越界就静默夹回（用户要求：不需要任何提示）
+            try:
+                cur = int(box.value())
+                fixed = max(low, min(high, cur))
+                if fixed != cur:
+                    box.blockSignals(True)
+                    try:
+                        box.setValue(fixed)
+                    finally:
+                        box.blockSignals(False)
+            except Exception as exc:
+                sys.stderr.write("_apply_point_soft_limits.clamp 失败: %r\n" % (exc,))
+
+    def _drop_default_point_keys(self):
+        """点框的值仍等于**默认角点** ⇒ 从 node.params 里 pop 掉（保持"自动"）。
+
+        ★ 为什么必须反着判断（用户 2026.12.5）：数值常显之后，"框里显示的是不是用户填的"
+          已经看不出来了。如果把默认角点也写进参数，**换一张尺寸不同的图**时旧图尺寸就被
+          写死（源点还按上一张图的四角走）。所以：等于默认角点 = 没改过 = 不写。
+        """
+        if self.node is None:
+            return
+        # ★ 第 5 次修改：缩放 / 镜像 / 平移 三档不碰点参数（不写也不删 ——
+        #   用户切回「自定义」时原来填好的点还在）
+        if not self._pick_mode_ok():
+            return
+        size = self._point_img_size()
+        if size is None:
+            return
+        controls = getattr(self, "param_controls", None) or {}
+        count = self._pick_count(self._pick_config() or {})
+        corners = default_point_corners(size[0], size[1], count)
+        dst_auto = self._dst_is_auto()
+        for base, group in self._point_bases():
+            # ★ 摆正档的目标点是**算子自动算**的（忽略 `*_dst*`）⇒ 一律不写进参数：
+            #   否则会留下一对半残的 dst 值（只有 X 没有 Y），以后切到「整图映射」就变成
+            #   "目标点未填全"的错误，用户会觉得莫名其妙。
+            if dst_auto and group == "dst":
+                for index in range(1, count + 1):
+                    for axis in ("x", "y"):
+                        self.node.params.pop("%s%d%s" % (base, index, axis), None)
+                continue
+            # ★★ 第 3 次修改（用户 2026.12.5 报「0 值 / 627 值 ⇒ 未填全」）：
+            #   **整对**判断，绝不允许写出「半对」：
+            #     · 这对点任何一个框是 -1（没图 / 没设置）⇒ 两键都 pop
+            #     · X、Y **都**等于默认角点 ⇒ 两键都 pop（= 仍是「自动」，换图会跟着新图）
+            #     · 否则 **两键都写**实际值（哪怕只有一轴跟默认不同）
+            #   旧实现是**逐轴** pop ⇒ 「X 恰好等于默认 X、Y 不等于」时只 pop 了 X ⇒ 落库成半对
+            #   ⇒ 引擎 `_read_points` 报「未填全」，用户看到就是「8 个框都填了却说没填全」。
+            for index in range(1, count + 1):
+                corner_x, corner_y = corners[index - 1]
+                key_x = "%s%dx" % (base, index)
+                key_y = "%s%dy" % (base, index)
+                values = []
+                for key in (key_x, key_y):
+                    widget = controls.get(key)
+                    if widget is None or not isinstance(widget, (QSpinBox, QDoubleSpinBox)):
+                        values.append(None)
+                        continue
+                    try:
+                        values.append(int(widget.value()))
+                    except (TypeError, ValueError):
+                        values.append(None)
+                if any(value is None or value < 0 for value in values):
+                    self.node.params.pop(key_x, None)
+                    self.node.params.pop(key_y, None)
+                    continue
+                if values[0] == int(corner_x) and values[1] == int(corner_y):
+                    self.node.params.pop(key_x, None)
+                    self.node.params.pop(key_y, None)
+                else:
+                    self.node.params[key_x] = values[0]
+                    self.node.params[key_y] = values[1]
 
     def _roi_cap(self):
         """读算子声明的 UI 能力：spec.ui["roi"]（缺省 = full）"""
@@ -1585,6 +2131,8 @@ class LineParamsDialog(QDialog):
         self._in_apply_roi_caps = True
         try:
             self._apply_roi_caps_inner(cap)
+            # ★ 批次7 目标1-M1b：「点选对应点」那一行也按能力声明摆显隐
+            self._apply_pick_caps()
         finally:
             self._in_apply_roi_caps = False
 
@@ -1597,8 +2145,7 @@ class LineParamsDialog(QDialog):
         # 非 full：藏掉「继承上游」以及它专用的两行（外扩 / 继承自）
         if getattr(self, "roi_inherit", None) is not None:
             self.roi_inherit.setVisible(False)
-        self._set_roi_margin_visible(False)
-        self._set_roi_source_visible(False)
+        # ★ M1b：外扩 / 继承自 的孤儿 UI 已删，这里不再需要摆显隐
         if cap in ("draw_sync", "none"):
             # ★ 第 16 次修改（用户 2026.12.4）：「裁剪节点也要有 X/Y/W/H」——
             #   框选给初值、X/Y/W/H 精调（和「图像平移」等节点完全一样的位置）。
@@ -1616,8 +2163,16 @@ class LineParamsDialog(QDialog):
                 if w is not None:
                     w.setVisible(False)
         if cap == "none":
-            for name in ("roi_draw", "btn_select"):
-                w = getattr(self, name, None)
+            # ★★ 批次7 目标1-M1b（用户 2026.12.5：没用到的不该占位置）：
+            #   **整块「ROI区域」都不显示**。原来只逐个藏了 roi_draw / btn_select
+            #   —— 漏了「沿用上游」（甚至被强制切到绘制态时反而会被显示出来），
+            #   也没藏 groupBox 本体与提示行 ⇒ 会剩一个孤零零的按钮占着位置。
+            #   ★ 物理删不行：这份 .ui 是全部 20 个节点共用的（平移 / 滤波 / 阈值…
+            #   都要「框选」）⇒ 只能按节点隐藏；隐藏后布局自动收掉，视觉上等同删除。
+            if getattr(self, "roi_group_box", None) is not None:
+                self.roi_group_box.setVisible(False)
+            for name in ("roi_draw", "btn_select", "btn_use_upstream", "hint_basic"):
+                w = getattr(self, name, None) or self.ui.findChild(QWidget, name)
                 if w is not None:
                     w.setVisible(False)
 
@@ -1647,8 +2202,7 @@ class LineParamsDialog(QDialog):
             if getattr(self, "btn_use_upstream", None) is not None:
                 self.btn_use_upstream.setVisible(True)
             # 手绘 ROI 用不到"外扩"和"继承自"
-            self._set_roi_margin_visible(False)
-            self._set_roi_source_visible(False)
+            # ★ M1b：外扩 / 继承自 的孤儿 UI 已删，这里不再需要摆显隐
         else:
             # 选中的是 继承（= 全图）时，隐藏下面的内容
             self.roi_params_widget.setVisible(False)
@@ -1661,8 +2215,7 @@ class LineParamsDialog(QDialog):
             if getattr(self, "btn_use_upstream", None) is not None:
                 self.btn_use_upstream.setVisible(False)
             # ★ 批次7 目标1-M1a 第 3 次修改：「继承」= 全图 ⇒ 「外扩」「继承自」都不再有意义
-            self._set_roi_margin_visible(False)
-            self._set_roi_source_visible(False)
+            # ★ M1b：外扩 / 继承自 的孤儿 UI 已删，这里不再需要摆显隐
         # ★ 第 10 次修改：显隐会改整块 sizeHint ⇒ 切换「绘制/继承」后再固化一次
         if hasattr(self, "_pin_roi_layout"):
             self._pin_roi_layout()
@@ -1821,6 +2374,11 @@ class LineParamsDialog(QDialog):
                             _w2.blockSignals(False)
                     # ★ 第 16 次修改：视频/相机同样按流分辨率设阈值
                     self._apply_roi_soft_limits(int(stream_w), int(stream_h))
+        # ★ 批次7 目标1-M1b 第 2 次修改：换图 / 换视频之后，对应点的"自动"框要按**新图尺寸**
+        #   重填默认角点、上下限也跟着新图走（否则旧图尺寸会一直挂在那里）。
+        # ★ 第 3 次修改：由 `_fill_point_spins()` 自己判「有没有真图」（没图 ⇒ 全部 -1）
+        self._fill_point_spins()
+        self._apply_point_soft_limits()
 
     # "框选"按钮触发的功能
     def on_select_click(self):

@@ -179,13 +179,14 @@ print("\n--- 七、树干改名与拼音重排（3 项）---")
 groups = dict(node_catalog.groups())
 check("㉔ 树干叫「图像处理」（不再是「处理」）",
       "图像处理" in groups and "处理" not in groups, sorted(groups))
-check("㉕ 树干下 11 个节点都在（6 老 + 5 新）",
+check("㉕ 树干下老 6 + M1a 的 5 个节点都在（M1b 又加了 2 个，见第 84 套）",
       set(NEW_NODES) <= set(groups.get("图像处理", ()))
       and set(("灰度", "取反", "滤波", "二值化", "形态学", "边缘提取")) <= set(groups.get("图像处理", ())),
       groups.get("图像处理"))
-EXPECT_ORDER = ["边缘提取", "图像裁剪", "二值化", "灰度", "图像镜像", "滤波",
-                "图像平移", "取反", "图像缩放", "形态学", "图像旋转"]
-check("㉖ ★ 子树项严格按首字拼音 a→z（bian < cai < er < hui < jing < lv < ping < qu < suo < xing < xuan）",
+# ★ 批次7 目标1-M1b：加了「仿射变换」(fang) 与「透视变换」(tou)
+EXPECT_ORDER = ["边缘提取", "图像裁剪", "二值化", "仿射变换", "灰度", "图像镜像", "滤波",
+                "图像平移", "取反", "图像缩放", "透视变换", "形态学", "图像旋转"]
+check("㉖ ★ 子树项严格按首字拼音 a→z（bian < cai < er < fang < hui < jing < lv < ping < qu < suo < tou < xing < xuan）",
       list(groups.get("图像处理", ())) == EXPECT_ORDER, groups.get("图像处理"))
 
 # ---------------------------------------------------------------- 八、零回归
