@@ -40,8 +40,9 @@ spec = get_spec("图片源")
 check("注册了'图片源'，kind = source", spec is not None and spec.kind == KIND_SOURCE,
       None if spec is None else spec.kind)
 keys = [(p[0], p[2]) for p in (spec.param_specs or [])]
-check("图片源的参数表 = source_type(combo) + source_path(file)",
-      keys == [("source_type", "combo"), ("source_path", "file")], keys)
+check("图片源的参数表 = source_type(combo) + source_path(file) + follow_gallery(bool)",
+      keys == [("source_type", "combo"), ("source_path", "file"),
+               ("follow_gallery", "bool")], keys)
 check("图片源属于'产出新图'那一类（modifies_image = True）", spec.modifies_image is True)
 check("直线仍是检测类（modifies_image = False）", get_spec("直线识别").modifies_image is False)
 check("灰度仍然是处理类", get_spec("灰度").kind == "process")
@@ -62,7 +63,7 @@ check("树里新开了'采集'分组，按顺序含 图片源 / 视频源 / 相�
       groups.get("采集"))
 check("处理 / 检测识别 / 颜色处理 三组的叶子都对（2026.10.14：直线识别 / 圆识别 改名、颜色提取移到新组「颜色处理」、检测与识别合并成「检测识别」）",
       groups.get("图像处理") == ["边缘提取", "图像裁剪", "二值化", "仿射变换", "灰度", "图像镜像", "滤波",
-                                  "图像平移", "取反", "图像缩放", "透视变换", "形态学", "图像旋转"]
+                                  "图像平移", "取反", "图像缩放", "透视变换", "形态学", "图像旋转", "图像运算"]
       and groups.get("检测识别") == ["直线识别", "圆识别", "人脸识别"]
       and groups.get("颜色处理") == ["颜色提取"], groups)
 check("树里每个叶子都已注册（识别类也实现之后，没有「未实现」的叶子了）",
@@ -147,7 +148,8 @@ node = w.add_flow_node("图片源", QPointF(600, 20))
 dlg = m.GenericProcessDialog(w.main_window, node=node, main_window=w)
 titles = [dlg.ui.tabWidget.tabText(i) for i in range(dlg.ui.tabWidget.count())]
 check("图片源窗口只剩 1 页，且是'运行参数'", titles == ["运行参数"], titles)
-check("控件就是 来源 与 路径 两个", sorted(dlg.param_controls) == ["source_path", "source_type"],
+check("控件 = 来源 / 路径 / 跟随图库 三个",
+      sorted(dlg.param_controls) == ["follow_gallery", "source_path", "source_type"],
       sorted(dlg.param_controls))
 check("来源是下拉、路径是 file 控件（带 .edit）",
       isinstance(dlg.param_controls["source_type"], QComboBox)

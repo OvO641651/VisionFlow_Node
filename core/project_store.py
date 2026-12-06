@@ -361,20 +361,25 @@ class ProjectStoreMixin(MainHost):
                     created[index].input_source = created[binding]
                 else:
                     created[index].input_source = None
-            # ★ 批次6 目标1-M2a 兜底：同一节点**多条入边**时只保留第一条（正常界面已禁止这么连，
-            #   但手改 .vfproj / 老文件仍可能带进来）⇒ 其余的丢弃并提示一次。
-            _seen_in = set()
+            # ★ 批次6 目标1-M2a 兜底：同一节点多条入边（正常界面已禁止这么连，
+            #   但手改 .vfproj / 老文件仍可能带进来）。
+            #   ★ 批次7 目标1-M2：改成**按节点能力**保留前 N 条（多输入节点 N=2），多余的丢弃并提示。
+            #   文件里的边顺序 = 输入顺序 ⇒ 逐条 append 即可保持。
+            _in_count = {}
             for start, end in page_model["edges"]:
-                if end in _seen_in:
+                spec_end = get_spec(getattr(created[end], "name", ""))
+                cap = max(1, int(getattr(spec_end, "max_inputs", 1) or 1))
+                used = _in_count.get(end, 0)
+                if used >= cap:
                     _hint = getattr(self, "_append_log_hint", None)
                     if _hint is not None:
                         try:
-                            _hint("节点「{0}」有多条输入，已保留第 1 条".format(
-                                getattr(created[end], "name", "")))
+                            _hint("节点「{0}」最多接受 {1} 路输入，多余的输入已忽略".format(
+                                getattr(created[end], "name", ""), cap))
                         except Exception:
                             pass
                     continue
-                _seen_in.add(end)
+                _in_count[end] = used + 1
                 self._add_edge_to_page(page, created[start], created[end], mark_dirty=False)
 
         # 2、参数同时写进"当前图片"的存档，否则切走再切回来就被清空了

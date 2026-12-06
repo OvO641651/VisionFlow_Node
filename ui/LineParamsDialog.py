@@ -15,6 +15,8 @@ from PySide2.QtCore import Qt, QRectF, QTimer
 from core.NodeRegistry import SOURCE_KEY, AUTO_SOURCE, get_spec
 # 参数校验（批次4 目标4）：规则表写在各算子里，这里只负责"跑一遍 + 把结果显示出来"
 from core.ParamRules import run_validation
+# ★ 批次7 目标1-M2：多输入端口的两件引擎侧零件（模块级函数，不新增 MainWindow 方法）
+from core.flow_engine import multi_input_sources, swap_node_inputs
 # ★ 批次7 目标1-M1b：多点「点选对应点」窗口（纯代码搭、不占 .ui —— 与框选工具同一做法）
 from ui.PointSelectDialog import PointSelectDialog
 
@@ -712,6 +714,10 @@ class LineParamsDialog(QDialog):
         """把下拉框当前的图像源绑定写到节点上"""
         if self.node is None or not self.input_source:
             return
+        # ★ M2 第 2 次修改：多输入节点的这个下拉只用来**只读展示**输入1，不写绑定
+        #   （每路来源由连线顺序决定，见 core/flow_engine.py::_resolve_inputs）
+        if self._multi_input_spec() is not None:
+            return
         binding = self.input_source.currentData()
         if isinstance(binding, str) and binding == AUTO_SOURCE:
             # 自动：清掉绑定，引擎会沿连线去找上游
@@ -990,6 +996,12 @@ class LineParamsDialog(QDialog):
             # ★ 别静默吞（教训：except 吞 NameError 会伪装成"没生效"）
             import sys as _sys
             _sys.stderr.write("showEvent._apply_roi_caps 失败: %r\n" % (exc,))
+        # ★ 批次7 目标1-M2：多输入节点把「图像源」下拉换成两行只读 + 交换按钮（幂等）
+        try:
+            self._install_multi_input_row()
+        except Exception as exc:
+            import sys as _sys2
+            _sys2.stderr.write("showEvent._install_multi_input_row 失败: %r\n" % (exc,))
         self._loosen_roi_params_width()
         # ★ M1a 第 5 次修改（2026.12.4）：被隐藏时**保留占位尺寸**，
         #   否则「继承 / 绘制」两态的最小宽高不同 ⇒ 窗口尺寸跳变。
@@ -2085,6 +2097,102 @@ class LineParamsDialog(QDialog):
                     self.node.params[key_x] = values[0]
                     self.node.params[key_y] = values[1]
 
+    # ------------------------------------------------------------------
+    # ★ 批次7 目标1-M2：多输入节点（max_inputs>1）的「输入1 / 输入2」只读展示 + 交换
+    # ------------------------------------------------------------------
+    def _multi_input_spec(self):
+        """这个节点是不是多输入节点（spec.max_inputs > 1）"""
+        spec = getattr(self, "spec", None)
+        if spec is None:
+            return None
+        return spec if int(getattr(spec, "max_inputs", 1) or 1) > 1 else None
+
+    def _install_multi_input_row(self):
+        """多输入节点：把「图像输入」里那一行「图像源：」改成**两行**输入源（幂等）。
+
+        ★ M2 第 2 次修改（用户 2026.12.5 的窗口要求）：
+          · **沿用原「图像源：」那一行的样式**（左标签 + 右下拉，2:8），不做通栏、不加灰字说明；
+          · 第 1 行标签改「输入源1：」，下拉**置灰只读**显示「节点：xxx」（或「（未接线）」）；
+          · 第 2 行是**新增的同款一行**（同一个布局、同样的字距）；
+          · 「交换」按钮做成**小按钮**放在两行右下方（不再是通栏大按钮）。
+        """
+        if self._multi_input_spec() is None:
+            return
+        if getattr(self, "input_source_2", None) is not None:
+            self._refresh_multi_input_rows()
+            return
+        layout = self.ui.findChild(QVBoxLayout, "verticalLayout_7")
+        combo1 = getattr(self, "input_source", None)
+        if layout is None or combo1 is None:
+            return
+        label1 = self.ui.findChild(QWidget, "label")
+        if label1 is not None:
+            try:
+                label1.setText("输入源1：")
+            except Exception:
+                pass
+        # ★ 不要 setEnabled(False)：置灰后文字变浅、看不清是哪个上游（实测截图"节点：图片源"
+        #   几乎看不清）。这里保持**正常颜色**，但下拉里只放一条 ⇒ 等价于只读展示。
+        # 第二行：与第一行同款（QLabel + QComboBox，2:8 拉伸）
+        self.input_label_2 = QLabel("输入源2：")
+        self.input_source_2 = QComboBox()
+        try:
+            if label1 is not None:
+                self.input_label_2.setFont(label1.font())
+            self.input_source_2.setFont(combo1.font())
+        except Exception:
+            pass
+        row2 = QHBoxLayout()
+        row2.addWidget(self.input_label_2, 2)
+        row2.addWidget(self.input_source_2, 8)
+        layout.addLayout(row2)
+        # 「交换」：小按钮，右对齐（不占满一行）
+        self.multi_input_swap = QPushButton("交换")
+        try:
+            self.multi_input_swap.setAutoDefault(False)
+            self.multi_input_swap.setDefault(False)
+            self.multi_input_swap.setMaximumWidth(
+                self.multi_input_swap.fontMetrics().width("交换") + 28)
+        except Exception:
+            pass
+        self.multi_input_swap.clicked.connect(self.on_swap_inputs)
+        swap_row = QHBoxLayout()
+        swap_row.addStretch(1)
+        swap_row.addWidget(self.multi_input_swap)
+        layout.addLayout(swap_row)
+        self._refresh_multi_input_rows()
+
+    def _refresh_multi_input_rows(self):
+        """按**连线顺序**刷新两行：有上游就显示「节点：名字」，没有就「（未接线）」"""
+        for index, combo in ((0, getattr(self, "input_source", None)),
+                             (1, getattr(self, "input_source_2", None))):
+            if combo is None:
+                continue
+            sources = multi_input_sources(self.main_window, self.node) \
+                if self.main_window is not None else []
+            text = ("节点：{0}".format(getattr(sources[index], "name", "?"))
+                    if index < len(sources) else "（未接线）")
+            combo.blockSignals(True)
+            try:
+                combo.clear()
+                combo.addItem(text)
+                # ★ clear() 之后 currentIndex 会停在 -1，光 addItem 不会自动回到第 0 项
+                #   （实测 currentText() 是空串）⇒ 显式选第 0 项。
+                combo.setCurrentIndex(0)
+            finally:
+                combo.blockSignals(False)
+
+    def on_swap_inputs(self):
+        """交换两路输入的顺序（= 交换这两条边在 flow_edges 里的先后）"""
+        if self.node is None or self.main_window is None:
+            return
+        if swap_node_inputs(self.main_window, self.node):
+            self._refresh_multi_input_rows()
+            try:
+                self.main_window.flow_page_mgr.mark_dirty()
+            except Exception:
+                pass
+
     def _roi_cap(self):
         """读算子声明的 UI 能力：spec.ui["roi"]（缺省 = full）"""
         spec = getattr(self, "spec", None)
@@ -2169,8 +2277,18 @@ class LineParamsDialog(QDialog):
             #   也没藏 groupBox 本体与提示行 ⇒ 会剩一个孤零零的按钮占着位置。
             #   ★ 物理删不行：这份 .ui 是全部 20 个节点共用的（平移 / 滤波 / 阈值…
             #   都要「框选」）⇒ 只能按节点隐藏；隐藏后布局自动收掉，视觉上等同删除。
-            if getattr(self, "roi_group_box", None) is not None:
+            # ★ M2 第 2 次修改：算子把参数搬进了这个组（ui["params_group"]="math"，
+            #   组标题已改成「图像运算」）⇒ **整组不能藏**，只藏 ROI 的那几件东西。
+            _params_here = str((getattr(getattr(self, "spec", None), "ui", None) or {})
+                               .get("params_group") or "") == "math"
+            if not _params_here and getattr(self, "roi_group_box", None) is not None:
                 self.roi_group_box.setVisible(False)
+            if _params_here:
+                for _nm in ("roi_rows_widget", "roi_buttons_widget",
+                            "roi_params_widget", "hint_basic"):
+                    _w = getattr(self, _nm, None) or self.ui.findChild(QWidget, _nm)
+                    if _w is not None:
+                        _w.setVisible(False)
             for name in ("roi_draw", "btn_select", "btn_use_upstream", "hint_basic"):
                 w = getattr(self, name, None) or self.ui.findChild(QWidget, name)
                 if w is not None:

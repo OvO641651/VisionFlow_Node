@@ -101,7 +101,30 @@ def row_widgets(dlg):
 
 
 def measure(dlg, tag):
-    """返回 (标签, 问题列表)。问题列表空 = 这一档没问题"""
+    """返回 (标签, 问题列表)。问题列表空 = 这一档没问题
+
+    ★ M2 第 2 次修改：图像运算把参数行搬到了**基本参数页**「图像运算」组，
+      「运行参数」页已删 ⇒ `run_params_scroll` 不再包着这些行；
+      不能再用它的 viewport 做 mapTo（跨页靠近不同窗体会直接崩，
+      实测 exit=0xC0000005）。这类节点改成**量对话框自身**。"""
+    if getattr(dlg, "_params_to_basic", lambda: False)():
+        group = dlg.ui.findChild(QWidget, "groupBox_2")
+        if group is None:
+            return tag, ['找不到「图像运算」组']
+        vp = dlg
+        problems = []
+        if group.minimumSizeHint().width() > dlg.width():
+            problems.append('组内容最小宽 %d > 窗口 %d' % (
+                group.minimumSizeHint().width(), dlg.width()))
+        for widget in row_widgets(dlg):
+            if not widget.isVisibleTo(dlg):
+                continue
+            right = widget.mapTo(vp, QPoint(widget.width(), 0)).x()
+            if right > vp.width():
+                problems.append('%s(%s) 右缘 %d > 窗口 %d' % (
+                    widget.objectName() or widget.__class__.__name__,
+                    widget.__class__.__name__, right, vp.width()))
+        return tag, problems
     scroll = getattr(dlg, "run_params_scroll", None)
     if scroll is None:
         return tag, ['没有滚动区']

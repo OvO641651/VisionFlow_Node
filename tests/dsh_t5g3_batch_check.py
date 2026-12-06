@@ -272,8 +272,12 @@ pump_until_idle(w)
 texts = row_texts(w)
 check("⑧ 单张出错跳过继续：日志写了'第 2 张出错已跳过'",
       any("第 2 张出错已跳过" in t for t in texts), texts[-3:])
-check("⑧ 出错那张被跳过、其余照跑（结尾 2/3）",
-      last_row_text(w) == "运行全部结束：共执行 2/3 张", last_row_text(w))
+# ★ 批次7 目标1-M2 第 5 轮：收尾改为"成功/失败张数 + 一行主要原因"（用户要求）
+end_texts = [t for t in texts if t.startswith("运行全部结束")]
+check("⑧ 出错那张被跳过、其余照跑（结尾给出成功 2 / 失败 1）",
+      bool(end_texts) and "成功 2" in end_texts[-1] and "失败 1" in end_texts[-1], end_texts)
+check("⑧b 结尾补一行失败主要原因（只补一行）",
+      last_row_text(w) == "失败主要原因：测试用：第 2 张故意失败", last_row_text(w))
 del w._execute_static
 
 # ======================================================================

@@ -11,6 +11,35 @@ from core.ImageIO import read_image  # 图片读取统一入口（支持中文�
 from core.NodeRegistry import KIND_SOURCE, get_spec
 from core.host_contract import MainHost   # ★ 宿主契约（只为静态检查；运行时是空类），见《批次5 技术方案》§11.6
 from core.result_cache import touch as _touch_result_cache  # ★ 目标4：命中缓存 = "用过一次"（真 LRU）
+from core.flow_engine import _results_have_error   # ★ M2 第 5 轮：批量汇总要判"这一轮有没有节点级错误"
+
+
+def _first_error_note(results):
+    """这一轮结果里第一条错误的**原因文本**（没有错误返回空串）。
+
+    ★ 模块级函数（不是 MainWindow 方法）：`dsh_t5g2_api_check` 冻结了 117 个方法名。
+    """
+    for item in (results or []):
+        if isinstance(item, dict) and item.get("__error__"):
+            note = item.get("__note__") or item.get("text") or "执行出错"
+            text = str(note).strip()
+            # 去掉过长尾巴（示例尺寸之类的括号说明保留，但整体截断，免得污染汇总行）
+            return text if len(text) <= 60 else text[:60] + "…"
+    return ""
+
+
+def _batch_end_hint(state, total):
+    """「运行全部」正常结束时的收尾文案：全成功保持**原文案**，有失败才带成功/失败数。
+
+    ★ 用户 2026.12.6：满屏红字里看不出整批废了 ⇒ 结尾必须给出成功/失败张数。
+    """
+    done = int(state.get("done") or 0)
+    ok = int(state.get("ok") or 0)
+    failed = int(state.get("failed") or 0)
+    if failed <= 0:
+        return "运行全部结束：共执行 {0}/{1} 张".format(done, total)
+    return "运行全部结束：共执行 {0}/{0} 张（成功 {1}，失败 {2}）".format(
+        total, ok, failed)
 
 
 class GalleryMixin(MainHost):
@@ -232,6 +261,10 @@ class GalleryMixin(MainHost):
             #   语义按用户原话 —— "只有选择了自动切换…把处理后的图片**从头播放到尾**"：
             #   半途拨动不可能"从头播"，所以整批统一按**开始那一刻**的开关走。
             "follow": gallery.auto_switch(),
+            # ★ M2 第 5 轮：成功/失败计数 + 第一条失败原因（给收尾汇总用）
+            "ok": 0,
+            "failed": 0,
+            "first_fail_note": "",
         }
         QTimer.singleShot(0, self._batch_step)    # 第一片马上排上；本函数立刻返回（不阻塞）
         return len(items)
@@ -252,7 +285,7 @@ class GalleryMixin(MainHost):
             self._batch_finish("已取消“运行全部”，批量执行中断")
             return
         if state["index"] > len(items):
-            self._batch_finish("运行全部结束：共执行 {0}/{1} 张".format(state["done"], len(items)))
+            self._batch_finish(_batch_end_hint(state, len(items)))
             return
 
         index = state["index"]
@@ -274,9 +307,20 @@ class GalleryMixin(MainHost):
             # ★ 画布跟不跟：**只有批开始时勾了「自动切换」才刷画面**（用户 2026.10.15 报的问题 ——
             #   不勾时画布也会"自动播放处理后的图片、跑完再切回选中那张"；后来又报了"跑到一半拨开关也会播"）。
             #   不跟随 => show=False：只算不显示；结果照旧进缓存（切回那张图仍看得到）+ 日志逐张写。
-            self._execute_static(frame, state["mode"], show=state["follow"])
+            data = self._execute_static(frame, state["mode"], show=state["follow"])
             state["done"] += 1
+            # ★ M2 第 5 轮：节点级错误**不抛异常**（走 __error__ 通道）⇒ 要主动判，否则
+            #   "失败"永远数不到，收尾只会说"共执行 N/N 张"。
+            if _results_have_error(data):
+                state["failed"] = int(state.get("failed") or 0) + 1
+                if not state.get("first_fail_note"):
+                    state["first_fail_note"] = _first_error_note(data)
+            else:
+                state["ok"] = int(state.get("ok") or 0) + 1
         except Exception as exc:                             # 单张出错不中断整批（用户要求继续）
+            state["failed"] = int(state.get("failed") or 0) + 1
+            if not state.get("first_fail_note"):
+                state["first_fail_note"] = str(exc)
             self._append_log_hint("第 {0} 张出错已跳过：{1}".format(index, exc))
         state["index"] += 1
         # ★ 分片边界：到这里才把控制权还给 Qt（界面重绘 / "停止"点击 / 其它定时器都在之后的空隙里跑）
@@ -325,6 +369,10 @@ class GalleryMixin(MainHost):
                                     else state["start_frame"].copy(), key)
         finally:
             self._append_log_hint(hint)
+            # ★ M2 第 5 轮：正常结束且确有失败 ⇒ **只补一行**主要原因（逐张红行保留作排查依据）
+            note = (state or {}).get("first_fail_note") or ""
+            if note and hint.startswith("运行全部结束") and "失败" in hint:
+                self._append_log_hint("失败主要原因：{0}".format(note))
 
     def _on_auto_switch_changed(self, checked):
         """「自动切换」开关被拨动（`widgets/ImageGalleryWidget` 发出的信号）。
@@ -364,19 +412,27 @@ class GalleryMixin(MainHost):
         """
         if not path:
             return
-        changed = False
+        changed = 0
         for node in list(self.flow_nodes):
             spec = get_spec(node.name)
             if spec is None or spec.kind != KIND_SOURCE:
+                continue
+            # ★ M2 第 3 次修改：取消勾选「跟随图库」的图片源**不跟着换图**
+            #   （多输入场景要两个图片源各拿一张不同的图，就必须能锁住其中一个）。
+            if node.params.get("follow_gallery", True) is False:
                 continue
             if node.params.get("source_type") == "图片" and node.params.get("source_path") == path:
                 continue
             node.params["source_type"] = "图片"
             node.params["source_path"] = path
-            changed = True
+            changed += 1
         if changed:
             # 参数被改了，这一页要标成"有改动"，免得用户关页时丢东西
             self.flow_page_mgr.mark_dirty()
+            # ★ M2 第 3 次修改（可见性）：本页有多个图片源都被同时切换时，日志里说一声
+            if changed >= 2:
+                self._append_log_hint(
+                    "本页 {0} 个图片源都跟随图库，已同时切换".format(changed))
 
     def _clear_source_nodes_path(self, path):
         """

@@ -75,9 +75,9 @@ check("③ 两者都声明 ui[\"roi\"]=\"none\" + ui[\"pick\"]（count / src / d
        and per.ui.get("pick", {}).get("dst") == "per_dst"),
       (aff.ui, per.ui))
 EXPECT_PROC = ["边缘提取", "图像裁剪", "二值化", "仿射变换", "灰度", "图像镜像", "滤波",
-               "图像平移", "取反", "图像缩放", "透视变换", "形态学", "图像旋转"]
+               "图像平移", "取反", "图像缩放", "透视变换", "形态学", "图像旋转", "图像运算"]
 groups = dict(node_catalog.groups())
-check("④ ★ 树清单顺序 = 去「图像」前缀后的首字拼音（fang < hui，tou < xing）",
+check("④ ★ 树清单顺序 = 去「图像」前缀后的首字拼音（fang < hui，tou < xing < yun）",
       list(groups.get("图像处理", ())) == EXPECT_PROC, groups.get("图像处理"))
 from core import icon_keys
 from core import help_texts

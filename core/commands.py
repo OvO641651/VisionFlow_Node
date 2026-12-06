@@ -110,19 +110,24 @@ class RemoveNodeCommand(Command):
 
 
 class AddEdgeCommand(Command):
-    """新建连线（用户已经连好 ⇒ 首次不执行）：撤销 = 删掉；重做 = 按**两端 uid** 重建"""
+    """新建连线（用户已经连好 ⇒ 首次不执行）：撤销 = 删掉；重做 = 按**两端 uid** 重建
 
-    def __init__(self, uid, src_uid, dst_uid, ctx):
+    ★ 批次7 目标1-M2：多输入节点的"输入1 / 输入2"= **连线顺序** ⇒ 重做时必须插回**原来的位置**，
+      否则撤销再重做之后两路输入会互换（`index` = 当时在 `flow_edges` 里的下标）。
+    """
+
+    def __init__(self, uid, src_uid, dst_uid, ctx, index=None):
         self.ctx = ctx
         self.uid = uid                    # 连线自己的 uid（同样为了"重做时认得出"）
         self.src_uid = src_uid
         self.dst_uid = dst_uid
+        self.index = index                # 重建时插回的位置（None = 追加到末尾）
 
     text = "新建连线"
 
     def do(self):
         if self.ctx.resolve_edge(self.uid) is None:
-            self.ctx.create_edge(self.src_uid, self.dst_uid, uid=self.uid)
+            self.ctx.create_edge(self.src_uid, self.dst_uid, uid=self.uid, index=self.index)
 
     def undo(self):
         edge = self.ctx.resolve_edge(self.uid)
@@ -133,11 +138,12 @@ class AddEdgeCommand(Command):
 class RemoveEdgeCommand(Command):
     """删除连线（已删 ⇒ 首次不执行）：撤销 = 按两端 uid 重建；重做 = 再删一次"""
 
-    def __init__(self, uid, src_uid, dst_uid, ctx):
+    def __init__(self, uid, src_uid, dst_uid, ctx, index=None):
         self.ctx = ctx
         self.uid = uid
         self.src_uid = src_uid
         self.dst_uid = dst_uid
+        self.index = index                # ★ M2：撤销时插回原来的位置
 
     text = "删除连线"
 
@@ -147,7 +153,7 @@ class RemoveEdgeCommand(Command):
             self.ctx.drop_edge(edge)
 
     def undo(self):
-        self.ctx.create_edge(self.src_uid, self.dst_uid, uid=self.uid)
+        self.ctx.create_edge(self.src_uid, self.dst_uid, uid=self.uid, index=self.index)
 
 
 class SetParamsCommand(Command):

@@ -415,7 +415,7 @@ VisionFlowNoed/                    （= git 根；目录名少个 d）
 
 | 组 | 节点 | kind | 参数个数 | 参数要点 | 实现文件 |
 |---|---|---|---|---|---|
-| 采集 | 图片源 | source | 2 | 图像来源（图片/文件夹/测试图）、路径 | `ops/source/ImageSourceOps.py` |
+| 采集 | 图片源 | source | 3 | 图像来源（图片/文件夹/测试图）、路径、**跟随图库**（M2 第 3 次修改：勾选时点图库改本节点路径，取消则锁住，多输入用） | `ops/source/ImageSourceOps.py` |
 | 采集 | 视频源 | source | 4 | 视频路径、当前帧号、执行后前进一帧、到末尾回到开头 | `ops/source/VideoSourceOps.py` |
 | 采集 | 相机源 | source | 4 | 相机类型（预留置灰）、编号、分辨率（只存不生效）、执行时自动打开 | `ops/source/CameraSourceOps.py` |
 | 采集 | **输出图像** | **sink** | 8 | 目录、文件名、输出类型、图片格式、视频格式、视频帧率、保存内容、重名策略 | `ops/sink/OutputOps.py` |
@@ -432,6 +432,7 @@ VisionFlowNoed/                    （= git 根；目录名少个 d）
 | 图像处理 | **图像裁剪** | process | 4 | X / Y / 宽 / 高（**宽高填 0 = 到边缘**）；★ 越界自动收紧 + 日志，完全在图外 ⇒ 跳过并标红 | `ops/process/CropOps.py` |
 | 图像处理 | **仿射变换** | process | 22 | ★ **变换类型四档**（2026.12.5）：缩放（尺度 / 宽高比 / 插值 / 填充）· 镜像（方向）· 平移（X / Y 距离）· 自定义（变换方向 + 源点 / 目标点 3 组 + 保持原尺寸 + 插值 + 填充）；前三档用**仿射矩阵 + warpAffine** 实现（与三个专用节点算法区分）；★ **不用 ROI**（`ui["roi"]="none"`）、自定义档点选交互；三点共线 / 顺序不对 ⇒ 标红 | `ops/process/AffineOps.py` |
 | 图像处理 | **透视变换** | process | 20 | 目标点 4 组 + 源点（默认 = 图像四角，可改）+ 保持原尺寸 + 插值 + 边界填充；★ **不用 ROI**、点选交互；任意三点共线 ⇒ 标红（OpenCV 自己会静默输出全黑） | `ops/process/PerspectiveOps.py` |
+| 图像处理 | **图像运算** | process | 4 | ★ **多输入节点（2 路，M2 首个消费者）**：运算类型 9 种（加 / 减 / 绝对差 / 最大 / 最小 / 均值 / 与 / 或 / 异或）+ **加权混合**（权重 1 / 2 + 补偿）；★ 两路**必须同尺寸**，不一致 ⇒ 跳过并标红；只接 1 路 ⇒ 跳过并标红（「需要 ≥2 路输入」）；★ **不用 ROI**（VM：仅支持全图运算） | `ops/process/ImageMathOps.py` |
 | 图像处理 | 警告（测试用） | process | 0 | ——（**M2b 测试夹具**：图像透传，只往结果塞 `__error__`，用于验证「节点变红 + 错误传播一跳」，不是业务算子） | `ops/process/WarnOps.py` |
 | 检测 | **直线识别** | detect | 5 | Canny 低/高阈值、累加器阈值、最小线段长度、最大线段间隙 | `ops/detect/LineDetectOps.py` |
 | 检测 | **圆识别** | detect | 5 | dp、minDist、param1、param2、minRadius（maxRadius 界面未提供 = 0 不限） | `ops/detect/CircleDetectOps.py` |

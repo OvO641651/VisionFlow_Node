@@ -196,7 +196,7 @@ class _UndoContext(object):
         return links
 
     # ---------------------------------------------------------------- 连线
-    def create_edge(self, src_uid, dst_uid, uid=None):
+    def create_edge(self, src_uid, dst_uid, uid=None, index=None):
         src = self.resolve(src_uid)
         dst = self.resolve(dst_uid)
         if src is None or dst is None:
@@ -205,6 +205,16 @@ class _UndoContext(object):
         if edge is None:
             return None
         self.bind_edge(edge, uid)
+        # ★ 批次7 目标1-M2：连线顺序 = 多输入的「输入1 / 输入2」 ⇒ 撤销/重做要插回原位置
+        if index is not None:
+            try:
+                edges = self.host.flow_edges
+                if edge in edges:
+                    edges.remove(edge)
+                    edges.insert(max(0, min(int(index), len(edges))), edge)
+                    self.host.update_all_edges()
+            except Exception:
+                pass
         return edge
 
     def drop_edge(self, edge):
@@ -361,13 +371,21 @@ class UndoMixin(MainHost):
         elif kind == "add_edge":
             edge = payload
             uid = ctx.bind_edge(edge)
+            try:
+                index = self.flow_edges.index(edge)
+            except ValueError:
+                index = None
             command = AddEdgeCommand(uid, ctx.ensure_uid(edge.start_node),
-                                     ctx.ensure_uid(edge.end_node), ctx)
+                                     ctx.ensure_uid(edge.end_node), ctx, index=index)
         elif kind == "remove_edge":
             edge = payload
             uid = ctx.bind_edge(edge)
+            try:
+                index = self.flow_edges.index(edge)
+            except ValueError:
+                index = None
             command = RemoveEdgeCommand(uid, ctx.ensure_uid(edge.start_node),
-                                        ctx.ensure_uid(edge.end_node), ctx)
+                                        ctx.ensure_uid(edge.end_node), ctx, index=index)
             ctx.forget_edge(uid)               # 同理：紧接着会被界面删掉
         elif kind == "set_params":
             # payload = (节点, 改之前的参数字典, 是哪张图的参数)；老调用方可能只给 2 项

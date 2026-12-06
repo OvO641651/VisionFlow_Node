@@ -37,7 +37,7 @@ from ops.sink.OutputOps import close_recording
 #   搬进 Mixin / core 的模块级常量仍然从 main 读得到 ⇒ **别当成"没用的 import"删掉**。
 from core.param_store import ParamStoreMixin, VIDEO_ROI_KEY
 from core.project_store import ProjectStoreMixin
-from core.flow_engine import FlowEngineMixin, LOG_ERROR_MARK
+from core.flow_engine import FlowEngineMixin, LOG_ERROR_MARK, chain_has_multi_input
 from services.camera_service import CameraMixin
 from services.video_service import VideoMixin
 from services.gallery_service import GalleryMixin
@@ -594,12 +594,21 @@ class MainWindow(CameraMixin, VideoMixin, GalleryMixin, FlowEngineMixin, ParamSt
         # ★ 批次6 目标1-M2a「输入点唯一防线」（用户 2026.10.17 实测："图片源和相机源同时接到
         #   灰度节点上，运行后执行的是相机源"）：一个节点的输入点只能接一条线 —— 第二条直接拒绝，
         #   并提示用户改用"参数 → 图像源绑定"（执行/渲染路径**不弹 QMessageBox**）。
-        for edge in page["edges"]:
-            if edge.end_node == end_node:
+        # ★ 批次7 目标1-M2：改成**按节点的能力声明**放行 —— 只有声明了 max_inputs>1 的多输入节点
+        #   才允许接第 2 条；单输入节点的拒绝文案**一字未改**（老用例 dsh_t6_m2_check ㉑ 仍认它）。
+        spec_end = get_spec(getattr(end_node, "name", ""))
+        max_in = max(1, int(getattr(spec_end, "max_inputs", 1) or 1))
+        inbound = [e for e in page["edges"] if e.end_node == end_node]
+        if len(inbound) >= max_in:
+            if max_in <= 1:
                 self._append_log_hint(
                     "节点「{0}」只接受一个输入；如需第二路数据请用『参数 → 图像源绑定』".format(
                         getattr(end_node, "name", "")))
-                return None
+            else:
+                self._append_log_hint(
+                    "节点「{0}」最多接受 {1} 路输入".format(
+                        getattr(end_node, "name", ""), max_in))
+            return None
         edge = EdgeItem(start_node, end_node, start_port)
         page["view"].flow_scene.addItem(edge)
         page["edges"].append(edge)
@@ -1095,6 +1104,14 @@ class MainWindow(CameraMixin, VideoMixin, GalleryMixin, FlowEngineMixin, ParamSt
             self.run_flow_continuous()
             return
         gallery = getattr(self, "gallery_widget", None)
+        # ★ M2 第 6 轮（用户 2026.12.6）：选中链里含**多输入节点**（按 spec.max_inputs >= 2 判，
+        #   不认节点名）⇒ 这条链的取图来自它自己的几个输入、与图库无关：
+        #   只跑一次、不逐张覆盖源（"运行选中 / 运行全部"对这条链都不生效）。
+        if chain_has_multi_input(self, self.selected_node):
+            self.run_flow_continuous()
+            self._append_log_hint(
+                "当前链含多输入节点：按各输入自己的图执行一次（不逐张跑图像列表）")
+            return
         if gallery is not None and gallery.count() > 0 and gallery.scope_all():
             self.run_all_images("continuous")
             return

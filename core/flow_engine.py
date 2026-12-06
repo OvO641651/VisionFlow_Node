@@ -202,10 +202,28 @@ class FlowEngineMixin(MainHost):
 
         # 取"这张图片 × 这一页流程图"上一次的执行结果：
         # 优先取连续执行（整条流程，画面和日志表最完整），没有连续结果时才取单步执行的
-        cache_key = self._result_cache_key(image_key, "continuous")
-        cached = self.result_cache.get(cache_key)
-        if cached is None:
-            cache_key = self._result_cache_key(image_key, "step")
+        # ★ M2 第 6 轮：**读键与写键同口径**（多输入链按"输入集合"、单输入链按老规则）；
+        #   并防"吞图"：多输入链的当前图若不是它的输入，就不读缓存（显示它自己的原图）。
+        read_key, can_read = image_key, True
+        try:
+            pipe_key = pipeline_input_key(self, frame, node=self.selected_node)
+            if chain_has_multi_input(self, self.selected_node):
+                # ★ M2 第 7 轮（用户 2026.12.7 实测：两源固定 + 图像运算，运行后点
+                #   1.png / 2.png 仍显示运行结果 ⇒ 原图被"吞"）：多输入链的结果**不归属
+                #   图库任何一张图** ⇒ 切图一律不读缓存，直接显示该图原图。
+                #   执行后"立即显示结果"不受影响（那是 _execute_static 直接画，不走回读）。
+                can_read = False
+            elif pipe_key != image_key:
+                # 单输入链但画布图≠实际取图处（关掉跟随 / 本页多个源）⇒ **不读**别人的结果
+                can_read = False
+            else:
+                read_key = pipe_key
+        except Exception:
+            read_key, can_read = image_key, True
+        cache_key = self._result_cache_key(read_key, "continuous")
+        cached = self.result_cache.get(cache_key) if can_read else None
+        if cached is None and can_read:
+            cache_key = self._result_cache_key(read_key, "step")
             cached = self.result_cache.get(cache_key)
         if cached is not None:
             # ★ 批次5 目标4：**命中缓存 = "用过一次"** ⇒ 把它移到最新（真 LRU；少了这步就是 FIFO 近似，
@@ -225,14 +243,18 @@ class FlowEngineMixin(MainHost):
         self.last_detected_data = None
         self._update_execution_log([])
 
-    def _result_cache_key(self, image_key, mode):
+    def _result_cache_key(self, image_key, mode, signature=None):
         """
-        检测结果缓存的键 = 图片 × 流程图页面 × 执行方式。
+        检测结果缓存的键 = 图片 × 流程图页面 × 执行方式 × **多输入来源签名**。
         这样同一张图片在不同流程图页面上的执行结果各自独立，
         并且**单步执行的结果不会把整流程执行的结果覆盖掉**。
+        ★ 批次7 目标1-M2：多输入节点换了某一路输入 / 交换了顺序 ⇒ 结果变了，键也必须变
+          （签名缺省时自动算；页上没有多输入节点时签名是空 tuple ⇒ 老行为完全一致）。
         :param mode: "step" 单步执行；"continuous" 连续执行
         """
-        return (image_key, self.flow_page_mgr.page_key(), mode) # type:ignore
+        if signature is None:
+            signature = _multi_input_signature(self)
+        return (image_key, self.flow_page_mgr.page_key(), mode, signature) # type:ignore
 
     def _execute_static(self, frame, mode, node=None, adopt_frame=True, show=True):
         """
@@ -274,6 +296,10 @@ class FlowEngineMixin(MainHost):
             # （单步执行现在也会返回一行日志，否则"画面有结果、日志表却是空的"）
             work_frame, data, exec_info = self._run_flow_pipeline_step(work_frame, node)
 
+        # ★ M2 第 6 轮（用户 2026.12.6）：本轮有没有**节点级错误** ——
+        #   出错时"画布保持不变、不覆盖旧缓存"，只做节点变红 + 日志写原因（见下面两处）。
+        has_error = _results_have_error(data)
+
         # 更新执行日志表格：单步 / 连续都走这里
         self._update_execution_log(exec_info)
 
@@ -289,20 +315,42 @@ class FlowEngineMixin(MainHost):
         #   该图片依旧是视频帧的图"（原话），关页面（换页 ⇒ 缓存键落空）才恢复正常。
         #   处置：只把**写缓存用的键**换成"视频帧键"（`路径#帧号`，带 `#` ⇒ 进 LRU 的视频序列池）；
         #   `image_key` 本身保持原义，别影响后面用到它的地方。
+        video_used = self._video_used_by(node, mode)
+        camera_used = self._camera_used_by(node, mode)
         cache_image_key = image_key
-        if self._video_used_by(node, mode):
+        if video_used:
             _v = self._video_source_node()
             _vp = (_v.params.get("video_path") or "") if _v is not None else ""
             if _vp:
                 cache_image_key = "{0}#{1}".format(_vp, int(_v.params.get("frame_index") or 0))
-        camera_used = self._camera_used_by(node, mode)
+        elif not camera_used:
+            # ★★ M2 第 3 次修改：结果记在"这一轮**实际取图**的地方"（图片源路径）。
+            #   否则关掉「跟随图库」后：画布是 B、流程跑的是 A ⇒ 结果被写进 B 的键，
+            #   用户点回 B 看到的却是 A 的结果（"点别的图显示运行结果"的真因）。
+            try:
+                cache_image_key = pipeline_input_key(self, frame)
+            except Exception:
+                cache_image_key = image_key
+            # 可见性提示：画布图 ≠ 实际取图时在日志里写一行。
+            # ★ 只在**连续执行**时写：单步执行"日志只有选中那一行"是批次4 定下的语义
+            #   （`dsh_round4_check` ① 钉着它），多一行提示会把那条语义弄坏。
+            if mode == "continuous" and cache_image_key != image_key:
+                _marker = (image_key, cache_image_key)
+                if getattr(self, "_last_mismatch_marker", None) != _marker:
+                    self._last_mismatch_marker = _marker
+                    try:
+                        self._append_log_hint(mismatch_log_hint(self, cache_image_key))
+                    except Exception:
+                        pass
         display_key = self._camera_display_key(node, mode) if camera_used else None
-        if show:
+        # ★ M2 第 6 轮：**出错不刷画布**（以前会把 in_img=源1的图 刷上去，用户看到"图被换了"）
+        if show and not has_error:
             self._display_image(work_frame, display_key or self._display_key_of(frame))
 
         # ★ 相机帧**不进结果缓存**（用户 2026.10.7 定）：相机是无界流，每一帧都是新内容，
         #   缓存既没有"切回来还能看到上次结果"的意义，又会让内存随运行时间线性增长。
-        if not camera_used:
+        # ★ M2 第 6 轮：**出错不覆盖缓存**（保留上一次成功结果；失败只体现在日志与节点红色上）
+        if not camera_used and not has_error:
             # 把这次的结果缓存到"这张图片 × 这一页流程图 × 本次执行方式"名下
             # 下次切回这张图片（或这一页）时可以直接显示，不用再点一次执行按钮。
             # work_frame 本来就是 frame 的独立副本，直接存起来即可。
@@ -628,7 +676,7 @@ class FlowEngineMixin(MainHost):
         roi_h = max(0, min(roi_h, img_h - roi_y))
         return roi_x, roi_y, roi_w, roi_h, roi_shape, ""
 
-    def _execute_node(self, node, in_img, in_results, in_roi=None):
+    def _execute_node(self, node, in_img, in_results, in_roi=None, in_images=None):
         """
         执行一个节点（节点契约的执行侧）。
 
@@ -641,6 +689,8 @@ class FlowEngineMixin(MainHost):
                  results  这个节点产出的结果数据（原图坐标）
                  roi_info (x, y, w, h, hide, shape, inherited)
                  spec     节点能力声明；None 表示这个模块还没实现
+        :param in_images: ★ M2 多输入节点这一轮的**全部**输入图像（按连接顺序）；
+                          单输入节点 / 老调用方不传（None）⇒ 走老的 spec.run
         """
         spec = get_spec(node.name)
         roi_x, roi_y, roi_w, roi_h, roi_shape, inherited = self._resolve_roi(
@@ -686,7 +736,19 @@ class FlowEngineMixin(MainHost):
             return in_img, [{"__note__": "参数非法（{0}），已跳过本节点".format("；".join(errors))}], \
                 roi_info, spec
 
-        out_img, results = spec.run(self.detector, in_img, (roi_x, roi_y, roi_w, roi_h), node.params)
+        # ★ 批次7 目标1-M2：多输入算子走 `run_multi(images, params)`；**老算子的 run 签名一字未改**。
+        #   · 路数不足（< min_inputs）⇒ 不执行 + 节点红 + 日志说原因（与「参数非法」同一条通道）；
+        #   · 为什么放在参数校验之后：非法参数与缺输入是两个原因，不该同时报两行。
+        run_multi = getattr(spec, "run_multi", None)
+        if run_multi is not None:
+            images = [im for im in (in_images or []) if im is not None]
+            min_in = max(1, int(getattr(spec, "min_inputs", 1) or 1))
+            if len(images) < min_in:
+                return in_img, [{"__note__": "{0} 需要 ≥{1} 路输入，当前只有 {2} 路".format(
+                    node.name, min_in, len(images)), "__error__": True}], roi_info, spec
+            out_img, results = run_multi(images, node.params)
+        else:
+            out_img, results = spec.run(self.detector, in_img, (roi_x, roi_y, roi_w, roi_h), node.params)
         if out_img is None:
             # 万一某个算子忘了返回图像，就当它不改图像，保证下游还有图可用
             out_img = in_img
@@ -877,22 +939,44 @@ class FlowEngineMixin(MainHost):
         #   如果那条无关分支里还有"输出图像"节点，会**悄悄存文件**（这就是要改掉的东西）。
         #   现在只跑与选中节点真正有关系的那条链，其余一律不执行、并如实写一行日志。
         not_run = []
+        isolated_stop = False
         if stop_at is not None and stop_at in order:
             allowed = self._upstream_closure(stop_at, parents)
             not_run = [node for node in order if node not in allowed]
             order = [node for node in order if node in allowed]
+        elif stop_at is not None:
+            # ★ M2 第 4 轮修复（用户 2026.12.6 实测）：选中的节点**没有连进流程**（没连线 / 成环）
+            #   ⇒ 它不在 order 里 ⇒ 上面那个截断条件不成立 ⇒ 原来会**把整页跑一遍**（用户看到
+            #   "点单独的图片源 + 连续执行，右边链的二值化/取反也执行并变绿"）。
+            #   现在只执行它自己：源节点输出它自己的图，处理类用全局图像源那一帧。
+            order = [stop_at]
+            parents = {stop_at: []}
+            skipped = [node for node in skipped if node is not stop_at]
+            isolated_stop = True
 
         seq = 1
         for node in order:
             # 1、按"图像源"绑定取本节点的输入（数据层）
-            source_key, source_label = self._resolve_input(node, parents.get(node, []), out_images)
-            in_img = out_images.get(source_key)
+            #    ★ M2：单输入节点走老 `_resolve_input()`；多输入节点按连接顺序取多路
+            inputs = _resolve_inputs(self, node, parents.get(node, []), out_images, results_of)
+            if inputs:
+                source_key, source_label, in_img, in_results = inputs[0]
+                if len(inputs) > 1:
+                    source_label = " + ".join(item[1] for item in inputs)
+            else:
+                source_key, source_label = SOURCE_KEY, "全局图像源"
+                in_img, in_results = out_images.get(SOURCE_KEY), None
             if in_img is None:
                 # 绑定的图像源这一轮不存在，退回全局图像源
                 source_key = SOURCE_KEY
                 source_label = "全局图像源（回退）"
                 in_img = out_images[SOURCE_KEY]
-            in_results = results_of.get(source_key)
+            # ★ 批次7 目标1-M2 第 2 次修改（用户 2026.12.5 实测「连了 1 条线却报 0 路」）：
+            #   只有**单输入节点**才传 None（老行为零回归）；多输入节点哪怕只接了 1 路
+            #   也要把列表传下去 —— 否则 `_execute_node` 里数出 0 路，日志会写
+            #   「当前只有 0 路」，用户看到的却是 1 条线。
+            _in_cap = max(1, int(getattr(get_spec(getattr(node, "name", "")), "max_inputs", 1) or 1))
+            in_images = [item[2] for item in inputs] if _in_cap > 1 else None
             # ★ 批次7 目标1-M1a 第 3 次修改：「ROI 沿数据流传递」整套已删除
             #   （继承 = 全图 ⇒ 没有节点需要读上游的框）。in_roi 恒为 None。
             in_roi = None
@@ -916,7 +1000,8 @@ class FlowEngineMixin(MainHost):
                 if self._wants_overlay(node):
                     self._current_overlay_frame = self._render_display(
                         in_img, executed, draw_roi=False)
-            out_img, results, roi_info, spec = self._execute_node(node, in_img, in_results, in_roi)
+            out_img, results, roi_info, spec = self._execute_node(
+                node, in_img, in_results, in_roi, in_images=in_images)
             out_images[node] = out_img
             results_of[node] = results
             executed.append((node, results, roi_info, spec))
@@ -934,6 +1019,11 @@ class FlowEngineMixin(MainHost):
                 exec_info.append((seq, _log_time_text(), "提示", "-",
                                   "「出错即停」已开启：节点「{0}」出错，后续节点未执行".format(node.name)))
                 break
+
+        if isolated_stop:
+            # ★ 选中的那个节点本身就没连进流程：只说它自己，别把"其它节点未执行"列一堆（会自相矛盾）
+            exec_info.append(("-", _log_time_text(), "提示", "-",
+                              "「{0}」没有连线，只执行它自己".format(stop_at.name)))
 
         if skipped:
             # 孤立方框、或者连线成环的方框：如实告诉用户它们没有执行
@@ -1300,6 +1390,206 @@ class FlowEngineMixin(MainHost):
                 return node
         return None
 
+
+
+# ======================================================================
+# ★ 批次7 目标1-M2：多输入端口（单点多入）的引擎侧零件
+#   为什么写成模块级函数而不是 Mixin 方法：`tests\dsh_t5g2_api_check.py` 冻结了
+#   MainWindow 的 117 个方法名，新增实例方法会被判红。
+# ======================================================================
+def image_source_nodes(host):
+    """本页会**真的读文件**的「图片源」节点（按建图顺序）。
+
+    只算 `source_type == "图片"` 且有 `source_path` 的 —— 文件夹 / 测试图这两类不读单张文件，
+    它们不参与"实际取图处"的判断（否则会把一个没路径的源算进去，键变成空）。
+    """
+    out = []
+    for node in (getattr(host, "flow_nodes", None) or []):
+        if getattr(node, "name", "") != "图片源":
+            continue
+        params = getattr(node, "params", None) or {}
+        if (params.get("source_type") or "图片") != "图片":
+            continue
+        if not (params.get("source_path") or ""):
+            continue
+        out.append(node)
+    return out
+
+
+
+def chain_nodes(host, node):
+    """「选中节点 + 它的全部上游」这条链（孤立节点就是它自己）。
+
+    与 `_run_nodes()` 的截断口径完全一致：节点在 order 里就按上游闭包取，否则只取它自己。
+    """
+    if node is None:
+        return []
+    order, parents, _skipped = host._build_execution_order(host.flow_nodes, host.flow_edges)
+    if node in order:
+        return [n for n in order if n in host._upstream_closure(node, parents)]
+    return [node]
+
+
+def chain_has_multi_input(host, node):
+    """这条链上有没有**多输入节点**。
+
+    ★ 只看节点契约里的 `spec.max_inputs >= 2`（**不认节点名**）：
+      现在有「图像运算」，将来「图像组合 / 点线测量 / 3 输入节点…」都自动算进来。
+    """
+    for item in chain_nodes(host, node):
+        spec = get_spec(getattr(item, "name", ""))
+        if spec is not None and int(getattr(spec, "max_inputs", 1) or 1) >= 2:
+            return True
+    return False
+
+
+def chain_source_keys(host, node, frame):
+    """多输入链：链上**所有源节点**这一轮实际取的图标识（稳定排序后拼接成键）。
+
+    · 跟随图库的源 ⇒ 当前这张图；· 固定源 ⇒ 它自己的 source_path；· 其它来源 ⇒ 当前这张图。
+    """
+    cur = host._image_key_of(frame)
+    keys = []
+    for item in chain_nodes(host, node):
+        spec = get_spec(getattr(item, "name", ""))
+        if spec is None or spec.kind != KIND_SOURCE:
+            continue
+        params = getattr(item, "params", None) or {}
+        path = params.get("source_path") or ""
+        if params.get("source_type", "图片") == "图片" and path and params.get("follow_gallery", True) is False:
+            keys.append(str(path))
+        else:
+            keys.append(str(cur))
+    keys = [k for k in keys if k]
+    return sorted(set(keys))
+
+
+def pipeline_input_key(host, frame, node=None):
+    """这一轮流程**实际取图**的标识（结果缓存键用）。
+
+    ★ 为什么要有它（M2 第 3 次修改的真因）：结果缓存原来一律记在"画布上那张图"的键下，
+      可流程真正的起点是「图片源」节点的 `source_path` —— 关掉「跟随图库」后，
+      画布是 B、流程跑的是 A，结果却被缓存到 B 的键下 ⇒ 用户点回 B 看到的是 A 的结果。
+      改成"按实际取图处记"以后：结果只会落在真正参与计算的那张图名下。
+    · 没有图片源（走全局图像源）⇒ 退回 `_image_key_of(frame)`（**与改前完全一致**）；
+    · **有「跟随图库」的源**（含单源默认）⇒ 也退回 `_image_key_of(frame)`。
+      ★ M2 第 4 轮修复（用户 2026.12.6 实测："运行全部后节点绿了、画布还是原图"）：
+      原来写侧对多源一律用"各源路径拼接"的组合键，而**读侧**（`_show_static_image` /
+      `_batch_finish` 还原 / 点图库）用的是"画布这张图"的单张键 ⇒ 读写永不相等 ⇒ 读不到
+      ⇒ 运行全部收尾时还原成原图、点回来还是原图。
+      跟随图库的源在批量里会被同步成"当前这张图"，此时"实际取图"就是当前图 ⇒ 键必须
+      与读侧同口径。（关掉跟随的源保持自己的路径，那种情况仍走组合键，见下。）
+    · 全部源都**关掉**「跟随图库」⇒ 各路径排序后拼起来（换任一路 ⇒ 键变，结果依赖输入）。
+    """
+    # ★ M2 第 6 轮：**多输入链**的键 = 链上所有源的实际取图（与图库无关，也不认节点名）
+    picked = host.selected_node if node is None else node
+    if chain_has_multi_input(host, picked):
+        keys = chain_source_keys(host, picked, frame)
+        if keys:
+            return "|".join(keys)
+
+    sources = image_source_nodes(host)
+    if not sources:
+        return host._image_key_of(frame)
+    if any(bool((getattr(item, "params", None) or {}).get("follow_gallery", True))
+           for item in sources):
+        # ★ 有跟随的源 ⇒ "实际取图"就是画布这张（批量/点图库都会把它同步过去）⇒ 与读侧同键
+        return host._image_key_of(frame)
+    return "|".join(sorted(str(node.params["source_path"]) for node in sources))
+
+
+def mismatch_log_hint(host, cache_image_key):
+    """「画布图 ≠ 流程取图」时给日志的一行提示（模块级：不动 MainWindow 方法名，门禁冻结）。"""
+    import os as _os
+    text = str(cache_image_key or "")
+    if "|" in text:
+        text = " / ".join(_os.path.basename(part) for part in text.split("|") if part)
+    else:
+        text = _os.path.basename(text) or text
+    sources = image_source_nodes(host)
+    locked = any((node.params.get("follow_gallery", True) is False) for node in sources)
+    why = "该图片源未勾选「跟随图库」" if locked else "本页有多个图片源"
+    return "当前画布图与流程取图不同：流程取的是「{0}」（{1}）".format(text, why)
+
+
+def multi_input_sources(host, node):
+    """按 `flow_edges` 的**连接顺序**返回连到这个节点的上游节点（多输入节点用）。
+
+    :return: [上游节点, ...]（最多 `spec.max_inputs` 个；单输入节点最多 1 个）
+    """
+    if host is None or node is None:
+        return []
+    spec = get_spec(getattr(node, "name", ""))
+    cap = max(1, int(getattr(spec, "max_inputs", 1) or 1))
+    edges = [e for e in (getattr(host, "flow_edges", None) or []) if e.end_node is node]
+    return [e.start_node for e in edges[:cap]]
+
+
+def swap_node_inputs(host, node):
+    """把连到这个节点的**前两条边**在 `flow_edges` 里对调（= 交换「输入1 / 输入2」）。
+
+    ★ 为什么改 `flow_edges` 的顺序而不是在参数里存一个序号：多输入的顺序就是**连线顺序**
+      （用户 2026.12.3 拍板），交换 = 改顺序本身；这样存读 / 撤销都不用另存一份状态。
+    :return: 真的换了才返回 True（不足两条边 ⇒ False）
+    """
+    edges = getattr(host, "flow_edges", None)
+    if not edges:
+        return False
+    idx = [i for i, e in enumerate(edges) if e.end_node is node]
+    if len(idx) < 2:
+        return False
+    first, second = idx[0], idx[1]
+    edges[first], edges[second] = edges[second], edges[first]
+    return True
+
+
+def _resolve_inputs(host, node, parents, out_images, results_of=None):
+    """★ M2：取这个节点的**全部**输入（按连接顺序）。
+
+    · 单输入节点（max_inputs<=1）⇒ **完全走老 `_resolve_input()`**（老行为零回归）；
+    · 多输入节点 ⇒ 按边顺序取各上游这一轮的输出（某路上游本轮没执行 ⇒ 该路缺失，
+      由 `_execute_node` 报"路数不足"）。
+    :return: [(源标识, 日志文案, 图像, 结果数据), ...]
+    """
+    spec = get_spec(getattr(node, "name", ""))
+    cap = max(1, int(getattr(spec, "max_inputs", 1) or 1))
+    results_of = results_of or {}
+    if cap <= 1:
+        key, label = host._resolve_input(node, parents, out_images)
+        return [(key, label, out_images.get(key), results_of.get(key))]
+    out = []
+    for src in multi_input_sources(host, node):
+        if src in out_images:
+            out.append((src, "节点：{0}".format(getattr(src, "name", "")),
+                        out_images[src], results_of.get(src)))
+    return out
+
+
+def _multi_input_signature(host):
+    """多输入节点的「输入来源签名」（给结果缓存键用）。
+
+    ★ 为什么必须有：结果缓存键原来只有 (图片, 页, 执行方式) —— 多输入节点换了某一路输入
+      （或交换了顺序）时，同一张图的结果其实变了，但键没变 ⇒ 会一直显示旧结果（串味）。
+    :return: tuple（页上没有多输入节点时是空 tuple ⇒ 老行为完全一致）
+    """
+    sig = []
+    for node in list(getattr(host, "flow_nodes", None) or []):
+        spec = get_spec(getattr(node, "name", ""))
+        if spec is None or int(getattr(spec, "max_inputs", 1) or 1) <= 1:
+            continue
+        origin = []
+        for src in multi_input_sources(host, node):
+            path = ""
+            sspec = get_spec(getattr(src, "name", ""))
+            if sspec is not None and sspec.kind == KIND_SOURCE:
+                path = src.params.get("source_path") or src.params.get("video_path") or ""
+            else:
+                begin = host._binding_origin(src)
+                if begin is not None:
+                    path = begin.params.get("source_path") or begin.params.get("video_path") or ""
+            origin.append((id(src), path))
+        sig.append((id(node), tuple(origin)))
+    return tuple(sig)
 
 
 def _result_note(results):

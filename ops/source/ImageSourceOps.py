@@ -168,6 +168,10 @@ IMAGE_SOURCE_SPECS = [
              {"options": ["图片", "文件夹", "测试图"], "default": "图片"}),
             ("source_path", "路径", "file",
              {"filter": "图片 (*.png *.jpg *.jpeg *.bmp *.tif *.tiff)", "default": ""}),
+            # ★ M2 第 3 次修改：勾上 = 点图库时本节点路径跟着换（默认开 = 老行为）；
+            #   取消 = 锁住当前路径（多输入时让两个图片源各拿一张不同的图）。
+            ("follow_gallery", "跟随图库", "bool",
+             {"default": True, "visible_when": ("source_type", ["图片"])}),
         ],
     },
 ]

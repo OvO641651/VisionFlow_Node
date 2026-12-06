@@ -55,6 +55,11 @@ from core.NodeRegistry import KIND_SINK, KIND_SOURCE, get_spec
 LINE_ONLY_WIDGETS = ("canny_low", "canny_high", "spin_canny_low", "spin_canny_high",
                      "spin_hough_threshold", "spin_min_line_length", "spin_max_line_gap")
 
+# ★ 批次7 目标1-M2 第 2 次修改：算子可以声明「参数行放到**基本参数页**的某个组里」
+#   （ui["params_group"] = "math" ⇒ 用「图像运算」组，并把「运行参数」页删掉）。
+#   为什么：图像运算只有一套参数，用户要求「运行类型放同一页、外观沿用原窗口」。
+PARAMS_GROUP_MATH = "math"
+
 
 class GenericProcessDialog(LineParamsDialog):
     """按 param_specs 生成"运行参数"页的通用参数窗口（处理类算子用）"""
@@ -94,6 +99,9 @@ class GenericProcessDialog(LineParamsDialog):
         #   （实测受影响：取反 / 图像裁剪 / 警告（测试用）；三个都走本通用窗口）
         if not getattr(self.spec, "param_specs", None):
             self._remove_run_tab()
+        # ★ M2 第 2 次修改：参数已搬到基本参数页 ⇒ 删掉「运行参数」页（用户要求只留一页）
+        if self._params_to_basic():
+            self._remove_run_tab()
         if getattr(self.spec, "kind", None) == KIND_SOURCE:
             # 图像源这类"流程起点"没有上游：基本参数页里那些"图像源绑定 / ROI 继承"对它没意义，
             # 所以只留"运行参数"页；同时去掉"执行 / 连续执行"两个按钮（见 _remove_run_buttons）。
@@ -110,8 +118,25 @@ class GenericProcessDialog(LineParamsDialog):
     # ------------------------------------------------------------------
     # 生成界面
     # ------------------------------------------------------------------
+    def _params_to_basic(self):
+        """这个节点的参数行是不是要建到**基本参数页**（ui["params_group"] = "math"）"""
+        ui = getattr(getattr(self, "spec", None), "ui", None) or {}
+        return str(ui.get("params_group") or "") == PARAMS_GROUP_MATH
+
     def _param_group_layout(self):
-        """"运行参数"页里放行的那个垂直布局（.ui 里叫 verticalLayout_8）"""
+        """"运行参数"页里放行的那个垂直布局（.ui 里叫 verticalLayout_8）
+
+        ★ M2 第 2 次修改：声明了 ui["params_group"] = "math" 的节点 ⇒ 返回**基本参数页**
+          「图像运算」组（原「ROI区域」那个组，标题在这里改）的布局，参数行就建在那儿。
+        """
+        if self._params_to_basic():
+            group = self.ui.findChild(QGroupBox, "groupBox_2")
+            if group is not None:
+                group.setTitle("图像运算")
+                layout = group.layout()
+                if layout is None:
+                    layout = QVBoxLayout(group)
+                return layout
         layout = self.ui.findChild(QVBoxLayout, "verticalLayout_8")
         if layout is not None:
             return layout
@@ -122,6 +147,29 @@ class GenericProcessDialog(LineParamsDialog):
             group.layout().addLayout(layout)
             return layout
         return None
+
+    def _detach_roi_widgets(self, layout):
+        """把「ROI 区域」那几件东西从布局里**摘出来**（不只是隐藏）。
+
+        ★ M2 第 2 次修改实测：`roi_params_widget` / `roi_buttons_widget` 被设了
+          `setRetainSizeWhenHidden(True)`（为了「绘制/继承」两态宽高一致）⇒ 只 setVisible(False)
+          **仍然占着高度**，于是参数行被顶到组框最底部（实测：「运算类型」跑到下面、上面一片空白）。
+          这里直接 removeWidget（控件仍活着，只是不参与布局）。
+        """
+        for name in ("roi_rows_widget", "roi_buttons_widget", "roi_params_widget", "hint_basic"):
+            widget = getattr(self, name, None) or self.ui.findChild(QWidget, name)
+            if widget is None:
+                continue
+            layout.removeWidget(widget)
+            widget.setVisible(False)
+
+    @staticmethod
+    def _drop_stretches(layout):
+        """摘掉布局里已有的弹簧（QSpacerItem）——参数搬到基本参数页时要用"""
+        for index in range(layout.count() - 1, -1, -1):
+            item = layout.itemAt(index)
+            if item is not None and item.spacerItem() is not None:
+                layout.takeAt(index)
 
     @staticmethod
     def _hide_item(item):
@@ -163,6 +211,13 @@ class GenericProcessDialog(LineParamsDialog):
         layout = self._param_group_layout()
         if layout is None:
             return
+        # ★ M2 第 2 次修改：参数搬到基本参数页时，那个组里**原本就有一个弹簧**
+        #   （LineParamsDialog.__init__ 给「ROI区域」布局收尾用的）⇒ 新加的参数行会排到
+        #   弹簧后面、被顶到组框最底下（实测「运算类型」跑到底部、上面一片空白）。
+        #   先把旧弹簧摘掉，本函数末尾会重新补一个。
+        if self._params_to_basic():
+            self._drop_stretches(layout)
+            self._detach_roi_widgets(layout)
         self._hide_line_rows(layout)
         self.param_layout = layout
 

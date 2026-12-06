@@ -89,7 +89,7 @@ proc = group_named(tree, "图像处理")
 check("② 搜「边缘」只剩「边缘提取」", names == ["边缘提取"], names)
 check("② 命中节点名 ⇒ 其分组自动展开", proc is not None and proc.isExpanded(), None if proc is None else proc.isExpanded())
 
-# ③ 搜分组名「图像处理」⇒ 该组 11 项全可见
+# ③ 搜分组名「图像处理」⇒ 该组 14 项全可见（M2 加了「图像运算」）
 search(edit, "图像处理")
 proc_names = []
 if proc is not None:
@@ -97,9 +97,10 @@ if proc is not None:
         c = proc.child(j)
         if not c.isHidden():
             proc_names.append(c.text(0))
-check("③ 搜分组名「图像处理」⇒ 该组 11 项全可见",
+check("③ 搜分组名「图像处理」⇒ 该组 14 项全可见",
       proc_names == ["边缘提取", "图像裁剪", "二值化", "仿射变换", "灰度", "图像镜像", "滤波",
-                     "图像平移", "取反", "图像缩放", "透视变换", "形态学", "图像旋转"], proc_names)
+                     "图像平移", "取反", "图像缩放", "透视变换", "形态学", "图像旋转",
+                     "图像运算"], proc_names)
 
 # ④ 子串：搜「图片」⇒ 「图片源」（且「输出图像」不含「图片」，不应出现）
 search(edit, "图片")

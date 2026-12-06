@@ -66,7 +66,8 @@ class NodeSpec(object):
     """一个算子的能力声明"""
 
     def __init__(self, name, kind, run, draw=None, format_result=None, whole_image_param=None,
-                 param_specs=None, validate=None, help_text="", ui=None):
+                 param_specs=None, validate=None, help_text="", ui=None,
+                 max_inputs=1, min_inputs=1, run_multi=None):
         """
         :param name: 算子名字（和左侧树、流程图上方框里的文字一致）
         :param kind: KIND_PROCESS 或 KIND_DETECT
@@ -107,6 +108,15 @@ class NodeSpec(object):
         # ★ 批次6 目标3-M2：节点说明文本（帮助页用）。内容集中在 core/help_texts.py，
         #   这里只存"已经取到的那一段"，NodeSpec 的字段结构不变。
         self.help_text = help_text
+        # ★ 批次7 目标1-M2：多输入端口的**能力声明**（缺省都是 1 = 老的「单输入」语义）
+        #   · max_inputs：这个节点的输入点**最多**能接几条线（>1 = 允许连多路；
+        #     main.py::_add_edge_to_page 按它决定「拒接还是放行」）
+        #   · min_inputs：执行时**至少**要几路才算能算（不足 ⇒ 不执行 + 节点红 + 日志说明）
+        #   · run_multi：多输入算子的执行入口 `run_multi(images, params) -> (out_img, results)`；
+        #     为 None 时仍走老的 `run(detector, img, roi, params)`（20 个老算子一个字都不用改）
+        self.max_inputs = int(max_inputs or 1)
+        self.min_inputs = int(min_inputs or 1)
+        self.run_multi = run_multi
 
     @property
     def modifies_image(self):
@@ -171,6 +181,9 @@ def _register_category(entries, kind):
             whole_image_param=entry.get("whole_image_param"),
             param_specs=entry.get("param_specs"),
         ui=entry.get("ui"),   # ★ 参数窗口的 UI 能力声明（缺省 = full）
+            max_inputs=entry.get("max_inputs", 1),   # ★ M2：多输入端口的能力声明
+            min_inputs=entry.get("min_inputs", 1),
+            run_multi=entry.get("run_multi"),
             validate=entry.get("validate"),      # 参数校验规则（批次4 目标4），没有就 None
             # ★ 批次6 目标3-M2：说明文本从核心文案表取（节点没写说明就是空串，不崩）
             help_text=_help_texts.HELP.get(entry["name"], ""),
@@ -194,6 +207,8 @@ from ops.process.CropOps import CROP_SPECS            # noqa: E402
 # ★ 批次7 目标1-M1b：仿射 / 透视（需点选交互，同样一节点一文件）
 from ops.process.AffineOps import AFFINE_SPECS           # noqa: E402
 from ops.process.PerspectiveOps import PERSPECTIVE_SPECS  # noqa: E402
+# ★ 批次7 目标1-M2：多输入节点（两路图像运算）
+from ops.process.ImageMathOps import IMAGE_MATH_SPECS      # noqa: E402
 # ★ 批次6 目标1-M2b：「警告（测试用）」—— 只用于验证"出错变红 + 错误传播一跳"，不是业务算子
 from ops.process.WarnOps import WARN_SPECS
 # 图像源类（"采集"分组）：2026.10.14 起**一个节点一个文件**
@@ -223,6 +238,8 @@ _register_category(CROP_SPECS, KIND_PROCESS)         # 图像裁剪
 # ★ 批次7 目标1-M1b：仿射变换 / 透视变换（都改图、都改尺寸 ⇒ KIND_PROCESS；不用 ROI）
 _register_category(AFFINE_SPECS, KIND_PROCESS)       # 仿射变换
 _register_category(PERSPECTIVE_SPECS, KIND_PROCESS)  # 透视变换
+# ★ 批次7 目标1-M2：图像运算（max_inputs=2 / min_inputs=2 / run_multi）
+_register_category(IMAGE_MATH_SPECS, KIND_PROCESS)   # 图像运算（多输入）
 _register_category(WARN_SPECS, KIND_PROCESS)         # 警告（测试用，M2b 夹具）
 _register_category(IMAGE_SOURCE_SPECS, KIND_SOURCE)    # 图片源
 _register_category(VIDEO_SOURCE_SPECS, KIND_SOURCE)    # 视频源
