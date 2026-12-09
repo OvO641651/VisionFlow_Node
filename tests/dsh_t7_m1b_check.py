@@ -74,7 +74,7 @@ check("③ 两者都声明 ui[\"roi\"]=\"none\" + ui[\"pick\"]（count / src / d
        and per.ui.get("pick", {}).get("src") == "per_src"
        and per.ui.get("pick", {}).get("dst") == "per_dst"),
       (aff.ui, per.ui))
-EXPECT_PROC = ["边缘提取", "图像裁剪", "图像叠加", "二值化", "仿射变换", "灰度", "图像镜像", "滤波",
+EXPECT_PROC = ["边缘提取", "图像裁剪", "图像叠加", "二值化", "仿射变换", "图像归一化", "灰度", "图像镜像", "滤波",
                "图像拼接", "图像平移", "取反", "图像缩放", "透视变换", "形态学", "图像旋转",
                "图像运算", "图像增强"]
 groups = dict(node_catalog.groups())
