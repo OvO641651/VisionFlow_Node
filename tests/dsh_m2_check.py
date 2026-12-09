@@ -50,8 +50,15 @@ check("目标2 当时明确不做的两个识别节点，2026.10.12 目标5-M2 �
 
 EXPECTED_PARAMS = {
     "滤波": [("blur_type", "combo"), ("blur_ksize", "int"), ("blur_sigma", "float")],
+    # ★ 批次7 目标1-M6（2026.12.10）：阈值方式 3 → 7 档，参数表跟着扩（事实型更新，断言未删）
     "二值化": [("thresh_mode", "combo"), ("thresh_value", "int"),
-               ("thresh_maxval", "int"), ("thresh_type", "combo")],
+               ("thresh_maxval", "int"), ("thresh_type", "combo"),
+               ("thresh_low", "int"), ("thresh_high", "int"),
+               ("thresh_box_w", "int"), ("thresh_box_h", "int"),
+               ("thresh_cmp", "combo"), ("thresh_offset", "int"),
+               ("thresh_gauss_k", "int"), ("thresh_gauss_sigma", "float"),
+               ("thresh_k", "float"), ("thresh_r", "int"),
+               ("thresh_split", "combo")],
     "形态学": [("morph_op", "combo"), ("morph_shape", "combo"),
                ("morph_ksize", "int"), ("morph_iterations", "int")],
     "边缘提取": [("edge_method", "combo"), ("edge_low", "int"),

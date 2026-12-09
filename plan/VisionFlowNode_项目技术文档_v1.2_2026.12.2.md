@@ -422,7 +422,7 @@ VisionFlowNoed/                    （= git 根；目录名少个 d）
 | 图像处理 | 灰度 | process | 1 | 作用于整图 | `ops/process/GrayOps.py` |
 | 图像处理 | 取反 | process | 0 | —— | `ops/process/InvertOps.py` |
 | 图像处理 | 滤波 | process | 3 | 方式、核大小（奇数）、高斯标准差 | `ops/process/BlurOps.py` |
-| 图像处理 | 二值化 | process | 4 | 阈值方式、阈值、最大值、类型 | `ops/process/ThresholdOps.py` |
+| 图像处理 | 二值化 | process | 15 | 阈值方式（**7 档**：固定阈值 / Otsu / 自适应 / 硬阈值（区间）/ 均值 / 高斯 / Sauvola）、阈值、最大值、类型、低/高阈值、核宽/高、比较类型、阈值偏移量、高斯核尺寸/标准差、校正系数、动态范围、分割类型；★ 区间档 low>high 时区间外为前景；非法参数跳过并标红 | `ops/process/ThresholdOps.py` |
 | 图像处理 | 形态学 | process | 4 | 运算（7 档）、核形状、核大小（奇数）、迭代次数 | `ops/process/MorphologyOps.py` |
 | 图像处理 | 边缘提取 | process | 4 | 方法（Canny/Sobel/Laplacian）、低/高阈值、核大小 | `ops/process/EdgeExtractOps.py` |
 | 图像处理 | **图像缩放** | process | 4 | 缩放系数（0.05~16）、目标宽 / 高（0=按系数）、插值方式（最近邻 / 线性 / 立方）；**尺寸会变 ⇒ 作用于整图** | `ops/process/ZoomOps.py` |
