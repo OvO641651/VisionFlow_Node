@@ -81,7 +81,7 @@ for n in names:
     lines = [ln.strip() for ln in txt.splitlines()]
     if "【参数】" not in lines:
         # 没有参数段是允许的（灰度 / 取反），但不能出现 ①②③ 这种参数标记
-        if any(ln[:1] in "①②③④⑤" for ln in lines):
+        if any(ln[:1] in "①②③④⑤⑥⑦⑧⑨⑩" for ln in lines):
             bad_param_line.append((n, "无【参数】段却写了参数"))
         else:
             no_param_ok.append(n)
@@ -95,7 +95,7 @@ for n in names:
         if ln:
             block.append(ln)
     for ln in block:
-        if ln.count("：") != 1 or ln[:1] not in "①②③④⑤⑥":
+        if ln.count("：") != 1 or ln[:1] not in "①②③④⑤⑥⑦⑧⑨⑩":
             bad_param_line.append((n, ln))
 check("④ 每个参数独占一行（①…；② 不再挤在同一行）", not bad_param_line, bad_param_line)
 check("④ 无参数段的节点只有预期的那几个（灰度 / 取反）",

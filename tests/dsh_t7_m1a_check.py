@@ -186,7 +186,7 @@ check("㉕ 树干下老 6 + M1a 的 5 个节点都在（M1b 又加了 2 个，�
 # ★ 批次7 目标1-M1b：加了「仿射变换」(fang) 与「透视变换」(tou)
 EXPECT_ORDER = ["边缘提取", "图像裁剪", "图像叠加", "二值化", "仿射变换", "灰度", "图像镜像", "滤波",
                 "图像拼接", "图像平移", "取反", "图像缩放", "透视变换", "形态学", "图像旋转",
-                "图像运算"]
+                "图像运算", "图像增强"]
 check("㉖ ★ 子树项严格按首字拼音 a→z（bian < cai < er < fang < hui < jing < lv < ping < qu < suo < tou < xing < xuan < yun）",
       list(groups.get("图像处理", ())) == EXPECT_ORDER, groups.get("图像处理"))
 

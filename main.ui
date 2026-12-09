@@ -422,6 +422,11 @@
                   <string>图像运算</string>
                  </property>
                 </item>
+                <item>
+                 <property name="text">
+                  <string>图像增强</string>
+                 </property>
+                </item>
                </item>
                <item>
                 <property name="text">
