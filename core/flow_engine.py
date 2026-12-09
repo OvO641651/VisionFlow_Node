@@ -96,6 +96,32 @@ def _evaluated_node_output_frame(host, node, _depth=0):
     if kind == KIND_PROCESS and node in cache:
         return cache[node]
 
+    # ★ 批次7 目标1-M3（用户 2026.12.9 要求）：**多输入节点**（拼接 / 叠加 / 运算）在逐级求值里
+    #   也要走 `run_multi`，否则下游 ROI 会按"最后一路单图"的尺寸算 —— 拼接输出尺寸变化就传不下去。
+    #   按连线顺序取前 `max_inputs` 路；任何一路求不出来 ⇒ 退回下面的单输入路径。
+    run_multi = getattr(spec, "run_multi", None)
+    if run_multi is not None:
+        parents = host._parent_nodes(node) if host is not None else []
+        if len(parents) >= 2:
+            frames = []
+            for upstream in parents[:max(1, int(getattr(spec, "max_inputs", 1) or 1))]:
+                upstream_frame = _evaluated_node_output_frame(host, upstream, _depth + 1)
+                if upstream_frame is None:
+                    frames = None
+                    break
+                frames.append(upstream_frame)
+            if frames:
+                try:
+                    multi_out, _multi_results = run_multi(frames, node.params)
+                    if multi_out is not None:
+                        try:
+                            cache[node] = multi_out
+                        except Exception:
+                            pass
+                        return multi_out
+                except Exception as exc:
+                    _trace_frame_failure("multi", node, exc)
+
     # ★ 求它的输入图
     src = _evaluated_node_input_frame(host, node, _depth + 1)
     if src is None:

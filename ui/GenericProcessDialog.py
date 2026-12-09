@@ -132,7 +132,8 @@ class GenericProcessDialog(LineParamsDialog):
         if self._params_to_basic():
             group = self.ui.findChild(QGroupBox, "groupBox_2")
             if group is not None:
-                group.setTitle("图像运算")
+                # ★ M3：组标题 = 节点名（拼接/叠加/运算都用 params_group=math 的单页）
+                group.setTitle(str(getattr(getattr(self, "node", None), "name", None) or "图像运算"))
                 layout = group.layout()
                 if layout is None:
                     layout = QVBoxLayout(group)

@@ -74,7 +74,7 @@ check("④ ui[\"roi\"]=\"none\"（VM：仅支持全图运算 ⇒ 不做 ROI）",
       math_spec.ui.get("roi") == "none", math_spec.ui)
 proc = list(dict(node_catalog.groups())["图像处理"])
 check("⑤ 树清单里「图像运算」在最后（yun 排在 xuan 之后）",
-      proc[-1] == "图像运算" and len(proc) == 14, proc)
+      proc[-1] == "图像运算" and len(proc) == 16, proc)
 check("⑥ 有图标键与帮助文本（且提到同尺寸）",
       icon_keys.icon_key_for("图像运算") == "math"
       and "图像运算" in help_texts.HELP and "同尺寸" in help_texts.HELP["图像运算"], None)

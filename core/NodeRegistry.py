@@ -209,6 +209,9 @@ from ops.process.AffineOps import AFFINE_SPECS           # noqa: E402
 from ops.process.PerspectiveOps import PERSPECTIVE_SPECS  # noqa: E402
 # ★ 批次7 目标1-M2：多输入节点（两路图像运算）
 from ops.process.ImageMathOps import IMAGE_MATH_SPECS      # noqa: E402
+# ★ 批次7 目标1-M3：图像拼接（多输入 2~8 路）+ 图像叠加（固定 2 路）
+from ops.process.StitchOps import STITCH_SPECS            # noqa: E402
+from ops.process.BlendOps import BLEND_SPECS              # noqa: E402
 # ★ 批次6 目标1-M2b：「警告（测试用）」—— 只用于验证"出错变红 + 错误传播一跳"，不是业务算子
 from ops.process.WarnOps import WARN_SPECS
 # 图像源类（"采集"分组）：2026.10.14 起**一个节点一个文件**
@@ -240,6 +243,9 @@ _register_category(AFFINE_SPECS, KIND_PROCESS)       # 仿射变换
 _register_category(PERSPECTIVE_SPECS, KIND_PROCESS)  # 透视变换
 # ★ 批次7 目标1-M2：图像运算（max_inputs=2 / min_inputs=2 / run_multi）
 _register_category(IMAGE_MATH_SPECS, KIND_PROCESS)   # 图像运算（多输入）
+# ★ 批次7 目标1-M3：图像拼接 / 图像叠加（都改图 ⇒ KIND_PROCESS）
+_register_category(STITCH_SPECS, KIND_PROCESS)       # 图像拼接（多输入 2~8）
+_register_category(BLEND_SPECS, KIND_PROCESS)        # 图像叠加（多输入 2）
 _register_category(WARN_SPECS, KIND_PROCESS)         # 警告（测试用，M2b 夹具）
 _register_category(IMAGE_SOURCE_SPECS, KIND_SOURCE)    # 图片源
 _register_category(VIDEO_SOURCE_SPECS, KIND_SOURCE)    # 视频源

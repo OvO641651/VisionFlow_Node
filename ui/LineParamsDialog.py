@@ -2119,12 +2119,19 @@ class LineParamsDialog(QDialog):
         if self._multi_input_spec() is None:
             return
         if getattr(self, "input_source_2", None) is not None:
+            _lay = self.ui.findChild(QVBoxLayout, "verticalLayout_7")
+            if _lay is not None:
+                self._pin_multi_input_group_height(_lay)
+                self._ensure_multi_input_bottom_stretch(_lay)
             self._refresh_multi_input_rows()
             return
         layout = self.ui.findChild(QVBoxLayout, "verticalLayout_7")
         combo1 = getattr(self, "input_source", None)
         if layout is None or combo1 is None:
             return
+        # ★ M3 第 3 次修改：组本身**不许被页面拉高**（垂直策略 Maximum = 最多长到 sizeHint），
+        #   否则基本参数页只有一个组时，组的外框会被拉到 290px，里面留一大片空框。
+        self._pin_multi_input_group_height(layout)
         label1 = self.ui.findChild(QWidget, "label")
         if label1 is not None:
             try:
@@ -2140,6 +2147,9 @@ class LineParamsDialog(QDialog):
             if label1 is not None:
                 self.input_label_2.setFont(label1.font())
             self.input_source_2.setFont(combo1.font())
+            # ★ 垂直策略钉 Fixed：组被拉高时不许把"标签 / 下拉"拉高（否则 125% 下看起来分两行）
+            self.input_label_2.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+            self.input_source_2.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         except Exception:
             pass
         row2 = QHBoxLayout()
@@ -2151,6 +2161,7 @@ class LineParamsDialog(QDialog):
         try:
             self.multi_input_swap.setAutoDefault(False)
             self.multi_input_swap.setDefault(False)
+            self.multi_input_swap.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
             self.multi_input_swap.setMaximumWidth(
                 self.multi_input_swap.fontMetrics().width("交换") + 28)
         except Exception:
@@ -2160,7 +2171,61 @@ class LineParamsDialog(QDialog):
         swap_row.addStretch(1)
         swap_row.addWidget(self.multi_input_swap)
         layout.addLayout(swap_row)
+        # ★ M3 第 3 次修改（用户 2026.12.10 报"基本参数页错位"）：底部弹簧吸收多余高度
+        self._ensure_multi_input_bottom_stretch(layout)
         self._refresh_multi_input_rows()
+
+    def _ensure_multi_input_bottom_stretch(self, layout):
+        """「图像输入」组底部放**一根**弹簧（幂等），吸收组被拉高时的多余高度。
+
+        ★ 为什么需要：v1.3.2 去掉 `params_group` 后，基本参数页只剩「图像输入」一个组，
+          `groupBox` 被页面拉到 290px，而这个组里三行 `stretch` 全是 0 ⇒ 多余高度被
+          Qt **平摊到三行**（实测行距 46px、交换按钮被撑大）。加一根底部弹簧后，
+          多余高度全归弹簧，三行保持 `sizeHint` 高度、内容贴顶。
+        """
+        try:
+            count = layout.count()
+            if count > 0 and layout.itemAt(count - 1).spacerItem() is not None:
+                return
+            layout.addStretch(1)
+        except Exception:
+            pass
+
+    def _pin_multi_input_group_height(self, layout):
+        """让「图像输入」组**贴顶、不再被页面拉高**（幂等）。
+
+        ★ M3 第 3 次修改（用户 2026.12.10 报"基本参数页错位"）：去掉 `params_group` 后，
+          基本参数页只剩这一个组，而 .ui 里这一列是
+          `groupBox（stretch=2）+ groupBox_2（stretch=8）+ pick_row_widget`
+          ⇒ 参数组消失后 `groupBox` 独吞全部高度（实测 129 → 290），里面三行被摊开
+          （行距 46px、交换按钮被撑大）。
+        ★ 处置：把本组 stretch 归 0，并在这一列末尾**加一根弹簧**（幂等）⇒ 组恒为
+          `sizeHint` 高度、内容贴顶，多余高度归弹簧。**不写死像素、不动别的组**。
+        """
+        try:
+            group = layout.parentWidget()
+            if group is None:
+                return
+            container = group.parentWidget()
+            vbox = None
+            if container is not None and container.layout() is not None:
+                outer = container.layout()
+                for j in range(outer.count()):
+                    it = outer.itemAt(j)
+                    if it is not None and it.layout() is not None:
+                        vbox = it.layout()
+                        break
+            if vbox is None:
+                return
+            for j in range(vbox.count()):
+                it = vbox.itemAt(j)
+                if it is not None and it.widget() is group:
+                    vbox.setStretch(j, 0)
+            count = vbox.count()
+            if count == 0 or vbox.itemAt(count - 1).spacerItem() is None:
+                vbox.addStretch(1)
+        except Exception:
+            pass
 
     def _refresh_multi_input_rows(self):
         """按**连线顺序**刷新两行：有上游就显示「节点：名字」，没有就「（未接线）」"""
