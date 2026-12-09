@@ -194,7 +194,9 @@ d2.show()
 d2.resize(d2.width(), 480)
 app.processEvents()
 rows2 = spin_rows(d2)
-check('② 边缘提取：找到 3 行微调框（方法那行是下拉框，不算）', len(rows2) == 3, len(rows2))
+# ★ 批次7 目标1-M7（2026.12.10）：边缘提取新增 Scharr 并把参数加了 visible_when ——
+#   默认 Canny 档只显示 低阈值 / 高阈值（核大小只在 Sobel / Laplacian 显示）⇒ 2 行微调框
+check('② 边缘提取：找到 2 行微调框（方法行是下拉；核大小只在 Sobel/Laplacian 显示）', len(rows2) == 2, len(rows2))
 gaps2 = [spin.x() - (label.x() + label.width()) for label, spin in rows2]
 check('② 微调框紧挨标签（gap ≤ 24px）', all(0 <= g <= 24 for g in gaps2), gaps2)
 base2 = [(label.text(), y_of(d2, spin), spin.height()) for label, spin in rows2]

@@ -15,7 +15,7 @@ from core.ParamRules import clamp_int, force_odd, read_int
 
 
 def edge(img, roi, params):
-    """边缘提取：Canny / Sobel / Laplacian"""
+    """边缘提取：Canny / Sobel / Laplacian（旧 3 档）+ Scharr（M7 新增）"""
     method = params.get("edge_method", "Canny")
     low = max(0, int(params.get("edge_low", 50)))
     high = max(0, int(params.get("edge_high", 150)))
@@ -26,6 +26,11 @@ def edge(img, roi, params):
         if method == "Sobel":
             gx = cv2.convertScaleAbs(cv2.Sobel(gray, cv2.CV_16S, 1, 0, ksize=ksize))
             gy = cv2.convertScaleAbs(cv2.Sobel(gray, cv2.CV_16S, 0, 1, ksize=ksize))
+            return cv2.addWeighted(gx, 0.5, gy, 0.5, 0)
+        if method == "Scharr":
+            # Scharr 固定 3×3、无核大小参数（比 Sobel 更抗噪的小核增强）
+            gx = cv2.convertScaleAbs(cv2.Scharr(gray, cv2.CV_16S, 1, 0))
+            gy = cv2.convertScaleAbs(cv2.Scharr(gray, cv2.CV_16S, 0, 1))
             return cv2.addWeighted(gx, 0.5, gy, 0.5, 0)
         if method == "Laplacian":
             return cv2.convertScaleAbs(cv2.Laplacian(gray, cv2.CV_16S, ksize=ksize))
@@ -69,11 +74,16 @@ EDGE_SPECS = [
         "validate": validate_edge,
         "param_specs": [
             ("edge_method", "方法", "combo",
-             {"options": ["Canny", "Sobel", "Laplacian"], "default": "Canny"}),
-            ("edge_low", "低阈值", "int", {"min": 0, "max": 500, "default": 50}),
-            ("edge_high", "高阈值", "int", {"min": 0, "max": 500, "default": 150}),
+             {"options": ["Canny", "Sobel", "Laplacian", "Scharr"], "default": "Canny"}),
+            ("edge_low", "低阈值", "int",
+             {"min": 0, "max": 500, "default": 50,
+              "visible_when": ("edge_method", ["Canny"])}),
+            ("edge_high", "高阈值", "int",
+             {"min": 0, "max": 500, "default": 150,
+              "visible_when": ("edge_method", ["Canny"])}),
             ("edge_ksize", "核大小", "int",
-             {"min": 1, "max": 31, "default": 3, "odd": True}),
+             {"min": 1, "max": 31, "default": 3, "odd": True,
+              "visible_when": ("edge_method", ["Sobel", "Laplacian"])}),
         ],
     },
 ]

@@ -49,7 +49,11 @@ check("目标2 当时明确不做的两个识别节点，2026.10.12 目标5-M2 �
       get_spec("人脸识别") is not None and get_spec("颜色提取") is not None)
 
 EXPECTED_PARAMS = {
-    "滤波": [("blur_type", "combo"), ("blur_ksize", "int"), ("blur_sigma", "float")],
+    # ★ 批次7 目标1-M7（2026.12.10）：滤波加 双边 / 非局部均值 / 导向滤波，参数表跟着扩（事实型更新，断言未删）
+    "滤波": [("blur_type", "combo"), ("blur_ksize", "int"), ("blur_sigma", "float"),
+             ("blur_d", "int"), ("blur_sigma_color", "float"), ("blur_sigma_space", "float"),
+             ("blur_h", "int"), ("blur_template", "int"), ("blur_search", "int"),
+             ("blur_radius", "int"), ("blur_eps", "float")],
     # ★ 批次7 目标1-M6（2026.12.10）：阈值方式 3 → 7 档，参数表跟着扩（事实型更新，断言未删）
     "二值化": [("thresh_mode", "combo"), ("thresh_value", "int"),
                ("thresh_maxval", "int"), ("thresh_type", "combo"),

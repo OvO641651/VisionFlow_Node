@@ -57,11 +57,13 @@ check("灰度 ROI 分支：原图没被改 + 3 通道 + ROI 外原样 + ROI 内�
 out_full, _ = get_spec("灰度").run(detector, img, ROI, {"gray_full_image": True})
 check("灰度 作用于整图分支：整幅都灰了", np.array_equal(out_full, expect_gray))
 
-# ===================== 2、形态学 7 档 =====================
+# ===================== 2、形态学 11 档（M7 起：旧 7 + 骨架 / 开-闭 / 闭-开 / 击中击不中） =====================
 spec = get_spec("形态学")
 options = list(spec.param_specs[0][3]["options"])
-EXPECT_OPS = ["腐蚀", "膨胀", "开运算", "闭运算", "梯度", "顶帽", "黑帽"]
-check("形态学下拉 = 7 档（新加 梯度 / 顶帽 / 黑帽）", options == EXPECT_OPS, options)
+EXPECT_OPS = ["腐蚀", "膨胀", "开运算", "闭运算", "梯度", "顶帽", "黑帽",
+              "骨架", "开-闭", "闭-开", "击中击不中"]
+check("形态学下拉 = 11 档（M7 追加 骨架 / 开-闭 / 闭-开 / 击中击不中，旧 7 档零回归）",
+      options == EXPECT_OPS, options)
 check("形态学默认值仍是 腐蚀", spec.param_specs[0][3]["default"] == "腐蚀")
 
 outs = {}
@@ -123,8 +125,8 @@ check("显示图确实被处理过", not np.array_equal(display, img))
 node = w.add_flow_node("形态学", QPointF(600, 20))
 dlg = m.GenericProcessDialog(w.main_window, node=node, main_window=w)
 combo = dlg.param_controls["morph_op"]
-check("通用窗口里 运算 下拉也是 7 项",
-      combo.count() == 7 and [combo.itemText(i) for i in range(7)] == EXPECT_OPS,
+check("通用窗口里 运算 下拉也是 11 项",
+      combo.count() == 11 and [combo.itemText(i) for i in range(11)] == EXPECT_OPS,
       [combo.itemText(i) for i in range(combo.count())])
 combo.setCurrentText("顶帽")
 dlg._update_params()
