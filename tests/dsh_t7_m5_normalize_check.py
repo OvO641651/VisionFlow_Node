@@ -188,7 +188,7 @@ check("⑭ 帮助文本：写明必须灰度、参数 ①~⑦ 独占行",
       ("灰度" in helptext and "①" in helptext and "⑦" in helptext and "直方图均衡化" in helptext),
       len(helptext))
 
-check("⑮ ui 声明：roi=draw（支持 ROI）", (spec().ui or {}).get("roi") == "draw", spec().ui)
+check("⑮ ui 声明：roi=full（支持 ROI 绘制/继承）", (spec().ui or {}).get("roi") == "full", spec().ui)
 
 print("\n合计：PASS %d  FAIL %d" % (PASS, FAIL))
 if FAILED:

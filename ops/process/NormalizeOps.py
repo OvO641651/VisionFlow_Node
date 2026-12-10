@@ -172,7 +172,7 @@ NORMALIZE_SPECS = [
         "name": "图像归一化",
         "kind": "process",
         # ★ 支持 ROI：统计与变换都只在 ROI 内做，框外原样保留
-        "ui": {"roi": "draw"},
+        "ui": {"roi": "full"},
         "run": _run_normalize,
         "format_result": format_normalize,
         "validate": validate_normalize,

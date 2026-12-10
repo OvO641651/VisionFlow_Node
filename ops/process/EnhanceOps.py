@@ -140,7 +140,7 @@ ENHANCE_SPECS = [
         "name": "图像增强",
         "kind": "process",
         # ★ 支持 ROI：四档都是逐像素运算，ROI 内与全图等价、框外原样保留
-        "ui": {"roi": "draw"},
+        "ui": {"roi": "full"},
         "run": _run_enhance,
         "format_result": format_enhance,
         "validate": validate_enhance,

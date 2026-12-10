@@ -441,6 +441,7 @@ VisionFlowNoed/                    （= git 根；目录名少个 d）
 | 检测 | **直线识别** | detect | 5 | Canny 低/高阈值、累加器阈值、最小线段长度、最大线段间隙 | `ops/detect/LineDetectOps.py` |
 | 检测 | **圆识别** | detect | 5 | dp、minDist、param1、param2、minRadius（maxRadius 界面未提供 = 0 不限） | `ops/detect/CircleDetectOps.py` |
 | 识别 | **人脸识别** | **detect** | 4 | 级联文件（**不设默认值**、`per_node` 节点级参数）、缩放步长、最小邻居数、最小人脸尺寸；图像原样透传 + 绿框只画显示层；级联按 (路径, mtime, 大小) 缓存 | `ops/detect/FaceDetectOps.py` |
+| 颜色处理 | **颜色空间转换** | **process** | 6 | ★ **目标2-M1**：转换类型（RGB→灰度 / HSV / HSI / YUV）· 灰度方式 **9 种**（通用加权 / 平均 / 自设比例 / 通道最小值 / 通道最大值 / R / G / B / 无约束加权和）· R / G / B 权重（自设 / 无约束时）· 显示通道；★ **支持 ROI**；输出灰度内容（三通道同值）；HSV / HSI 通道统一映射 0~255 | `ops/color/ColorSpaceOps.py` |
 | 识别 | **颜色提取** | **process** | 13 | 颜色模型（HSV / RGB）+ 6 + 6 个阈值（**都是"进度条 + 微调框"**，HSV 的 H 为 0~179）；**阈值内保留原色、阈值外置黑**；只处理 ROI | `ops/color/ColorExtractOps.py` |
 
 > 每个节点的**参数含义与默认值**见《用户手册》第七节；**实现原理**见《代码说明书》；

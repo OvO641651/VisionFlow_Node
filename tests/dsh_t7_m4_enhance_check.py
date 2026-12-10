@@ -5,7 +5,7 @@
   · 每档的"不操作"取值必须**逐像素等于原图**（锐化 0 / 对比度 100 / Gamma 1 / 增益 100+补偿 0）
   · 其余取值与 numpy 手算一致；锐化核偶数要按奇数生效
   · ROI：框内按公式变、框外逐像素等于原图
-  · 通用：ui["roi"]="draw" · 树序（二值化 < 图像增强 < 仿射变换）· 帮助文本 · 档位参数可见性
+  · 通用：ui["roi"]="full"（支持绘制 + 继承） · 树序（二值化 < 图像增强 < 仿射变换）· 帮助文本 · 档位参数可见性
 ★ 测试图只写内存，不落盘；不碰 image\\。
 """
 import os
@@ -147,8 +147,8 @@ check("⑬ ROI：框内按公式变、框外逐像素等于原图", outside_same
 
 # ---------------- 通用 ----------------
 sp = spec()
-check("⑭ 已注册 + ui['roi']='draw'（支持 ROI）",
-      sp is not None and sp.ui.get("roi") == "draw", None if sp is None else sp.ui)
+check("⑭ 已注册 + ui['roi']='full'（支持 ROI 绘制/继承）",
+      sp is not None and sp.ui.get("roi") == "full", None if sp is None else sp.ui)
 
 ui_text = open(os.path.join(PROJ, "main.ui"), encoding="utf-8").read()
 try:

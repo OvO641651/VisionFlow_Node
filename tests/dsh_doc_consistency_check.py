@@ -125,7 +125,7 @@ for l in sec5.split('\n'):
     if not l.startswith('|'):
         continue
     cells = [c.strip() for c in l.strip('|').split('|')]
-    if len(cells) >= 2 and cells[0] in ('采集', '处理', '图像处理', '检测', '识别'):
+    if len(cells) >= 2 and cells[0] in ('采集', '处理', '图像处理', '检测', '识别', '颜色处理'):
         names.append(cells[1].replace('**', '').strip())
 sys.path.insert(0, PROJ)
 os.chdir(PROJ)
