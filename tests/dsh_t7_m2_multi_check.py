@@ -48,7 +48,7 @@ print("=" * 74)
 import main as m                                     # noqa: E402
 from core.NodeRegistry import get_spec                # noqa: E402
 from core import node_catalog, icon_keys, help_texts  # noqa: E402
-from core.flow_engine import multi_input_sources, swap_node_inputs   # noqa: E402
+from core.flow_engine import multi_input_sources, resolve_input_picks   # noqa: E402
 
 
 def new_window():
@@ -110,12 +110,15 @@ check("⑩ 第 3 条 ⇒ 拒绝 + 文案「最多接受 2 路输入」",
       third is None and any("最多接受 2 路输入" in h for h in hints), (third, hints[-2:]))
 
 # ===================== 三、输入顺序 / 交换 / 存读（3 项）=====================
-print("\n--- 三、输入顺序 = 连线顺序 · 交换 · 存读（3 项）---")
+print("\n--- 三、输入顺序 = 连线顺序 · 可选重排 · 存读（3 项）---")
 order = multi_input_sources(w, mq)
 check("⑪ 输入顺序 = 连线顺序（先连的是输入1）",
       order == [s1, s2], [getattr(n, "name", "") for n in order])
-check("⑫ 交换成功（两路对调）",
-      swap_node_inputs(w, mq) is True and multi_input_sources(w, mq) == [s2, s1], None)
+# ★ 2026.12.11：用户删掉了「交换」按钮（改成每行可选输入源）⇒ ⑫ 改为断言新机制：
+#   不依赖连线顺序，用 `input_pick1/2` 也能把两路对调（引擎侧重排）。
+check("⑫ 不依赖交换按钮：input_pick 反序 ⇒ 重排为 [1, 0]",
+      resolve_input_picks({"input_pick1": 1, "input_pick2": 0}, 2)[0] == [1, 0]
+      and resolve_input_picks({}, 2)[0] is None, None)
 model = w._collect_page(w.flow_page_mgr.current_page)
 model_edges = [tuple(e) for e in model["edges"]]
 check("⑬ .vfproj 的边顺序 = 交换后的顺序（存读不会把输入1/2 弄反）",
@@ -192,9 +195,11 @@ qn = w4.add_flow_node("图像运算", QPointF(600, 240))
 w4.add_edge(x1, qn)
 w4.add_edge(x2, qn)
 k1 = w4._result_cache_key("same.png", "continuous")
-swap_node_inputs(w4, qn)
+# ★ 2026.12.11：交换按钮已删 ⇒ 用 `input_pick` 反序达到同样的"换一路输入"
+qn.params["input_pick1"] = 1
+qn.params["input_pick2"] = 0
 k2 = w4._result_cache_key("same.png", "continuous")
-check("㉒ ★ 交换输入后缓存键变了（不会串味）", k1 != k2, (k1[3], k2[3]))
+check("㉒ ★ 输入选择反序后缓存键变了（不会串味）", k1 != k2, (k1[3], k2[3]))
 w5, ui5 = new_window()
 w5.add_flow_node("图片源", QPointF(80, 60))
 k3 = w5._result_cache_key("same.png", "continuous")
@@ -213,7 +218,7 @@ check("㉔ 点图库 ⇒ 本页两个图片源都被同步（原行为回归）"
       (f1.params.get("source_path"), f2.params.get("source_path")))
 
 # ===================== 九、参数窗口：多输入行（3 条）=====================
-print("\n--- 九、参数窗口：藏掉单值「图像源」+ 两行只读 + 交换按钮（3 条）---")
+print("\n--- 九、参数窗口：藏掉单值「图像源」+ 两行可选 + 无交换按钮（3 条）---")
 w7, ui7 = new_window()
 s7a = w7.add_flow_node("图片源", QPointF(80, 60))
 s7b = w7.add_flow_node("图片源", QPointF(360, 60))
@@ -230,17 +235,18 @@ combo2 = getattr(dlg, "input_source_2", None)
 check("㉖ 「图像输入」里是**两行**输入源（输入源1 / 输入源2），第 2 行是新增的",
       combo1 is not None and combo2 is not None
       and dlg.input_label_2.text().startswith("输入源2"), None)
-check("㉗ 两行都显示上游节点名（节点：图片源），且只读（各只有 1 个条目）",
-      combo1.currentText().startswith("节点：") and combo2.currentText().startswith("节点：")
-      and combo1.count() == 1 and combo2.count() == 1,
-      (combo1.currentText(), combo2.currentText()))
-before_names = [id(n) for n in multi_input_sources(w7, n7)]
-dlg.on_swap_inputs()
+check("㉗ v2.2.4：两行都列出全部上游（选项带 #k、可点选）",
+      combo1.count() >= 2 and combo2.count() >= 2
+      and combo1.itemText(0).startswith("#1 ") and combo2.itemText(0).startswith("#1 ")
+      and combo1.isEnabled() and combo2.isEnabled(),
+      ([combo1.itemText(i) for i in range(combo1.count())], combo1.currentText()))
+before_pick = n7.params.get("input_pick1")
+combo1.setCurrentIndex(1)
 app.processEvents()
-after_names = [id(n) for n in multi_input_sources(w7, n7)]
-check("㉘ 窗口里「交换输入顺序」真的把两路对调",
-      before_names != after_names and set(before_names) == set(after_names),
-      (before_names, after_names))
+check("㉘ v2.2.4：没有「交换」按钮；改选第 1 行 ⇒ input_pick1 跟着变",
+      getattr(dlg, "multi_input_swap", None) is None
+      and int(n7.params.get("input_pick1", -1)) == 1 and before_pick != 1,
+      (before_pick, n7.params.get("input_pick1")))
 try:
     dlg.close()
 except Exception:

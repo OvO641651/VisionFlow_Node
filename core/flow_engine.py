@@ -111,6 +111,10 @@ def _evaluated_node_output_frame(host, node, _depth=0):
                     break
                 frames.append(upstream_frame)
             if frames:
+                # ★ v2.2.4：逐级求值也要按用户选的输入顺序（与执行侧同一规则）
+                _picks, _pick_err = resolve_input_picks(node.params, len(frames))
+                if _picks and not _pick_err:
+                    frames = [frames[_i] for _i in _picks]
                 try:
                     multi_out, _multi_results = run_multi(frames, node.params)
                     if multi_out is not None:
@@ -772,6 +776,13 @@ class FlowEngineMixin(MainHost):
             if len(images) < min_in:
                 return in_img, [{"__note__": "{0} 需要 ≥{1} 路输入，当前只有 {2} 路".format(
                     node.name, min_in, len(images)), "__error__": True}], roi_info, spec
+            # ★ v2.2.4：多输入节点的输入顺序由参数窗口的选择决定（input_pickK），
+            #   不再是「只能按连线顺序」；非法排列 ⇒ 与「参数非法」同一条通道（红 + 日志）。
+            _picks, _pick_err = resolve_input_picks(node.params, len(images))
+            if _pick_err:
+                return in_img, [{"__note__": _pick_err, "__error__": True}], roi_info, spec
+            if _picks:
+                images = [images[_i] for _i in _picks]
             out_img, results = run_multi(images, node.params)
         else:
             out_img, results = spec.run(self.detector, in_img, (roi_x, roi_y, roi_w, roi_h), node.params)
@@ -1538,6 +1549,33 @@ def mismatch_log_hint(host, cache_image_key):
     return "当前画布图与流程取图不同：流程取的是「{0}」（{1}）".format(text, why)
 
 
+def resolve_input_picks(params, count):
+    """多输入节点的**输入重排顺序**（用户 2026.12.11 要求：不再靠连线顺序）。
+
+    参数窗口把"第 k 行选了哪个上游"写进 `params["input_pickK"]`（存**上游索引** 0 起）。
+    老工程只有 `cm_pickK`（通道合并的历史参数）⇒ 这里回退读它，保证旧 .vfproj 不崩。
+
+    :return: (picks, error)
+             picks=None ⇒ 不重排（按连线顺序，零回归）；error 非空 ⇒ 非法（重复/越界/非数字）
+    """
+    count = int(count or 0)
+    if count <= 0:
+        return None, None
+    data = params or {}
+    for prefix in (PICK_PARAM_PREFIX,) + PICK_PARAM_LEGACY:
+        names = ["{0}{1}".format(prefix, i) for i in range(1, count + 1)]
+        if not any(name in data for name in names):
+            continue
+        try:
+            picks = [int(data.get(name, i - 1)) for i, name in enumerate(names)]
+        except Exception:
+            return None, "输入选择必须是 1~{0} 的排列（当前值不是整数），已跳过".format(count)
+        if sorted(picks) != list(range(count)):
+            return None, "输入选择必须是 1~{0} 的排列（不能重复、不能越界），已跳过".format(count)
+        return picks, None
+    return None, None
+
+
 def multi_input_sources(host, node):
     """按 `flow_edges` 的**连接顺序**返回连到这个节点的上游节点（多输入节点用）。
 
@@ -1549,24 +1587,6 @@ def multi_input_sources(host, node):
     cap = max(1, int(getattr(spec, "max_inputs", 1) or 1))
     edges = [e for e in (getattr(host, "flow_edges", None) or []) if e.end_node is node]
     return [e.start_node for e in edges[:cap]]
-
-
-def swap_node_inputs(host, node):
-    """把连到这个节点的**前两条边**在 `flow_edges` 里对调（= 交换「输入1 / 输入2」）。
-
-    ★ 为什么改 `flow_edges` 的顺序而不是在参数里存一个序号：多输入的顺序就是**连线顺序**
-      （用户 2026.12.3 拍板），交换 = 改顺序本身；这样存读 / 撤销都不用另存一份状态。
-    :return: 真的换了才返回 True（不足两条边 ⇒ False）
-    """
-    edges = getattr(host, "flow_edges", None)
-    if not edges:
-        return False
-    idx = [i for i, e in enumerate(edges) if e.end_node is node]
-    if len(idx) < 2:
-        return False
-    first, second = idx[0], idx[1]
-    edges[first], edges[second] = edges[second], edges[first]
-    return True
 
 
 def _resolve_inputs(host, node, parents, out_images, results_of=None):
@@ -1603,8 +1623,14 @@ def _multi_input_signature(host):
         spec = get_spec(getattr(node, "name", ""))
         if spec is None or int(getattr(spec, "max_inputs", 1) or 1) <= 1:
             continue
+        # ★ 2026.12.11：输入选择（input_pickK）改变的是"这一轮实际取图的顺序"
+        #   ⇒ 签名必须按**选择后的顺序**算，否则改选输入源后缓存不失效（串味）。
+        sources = multi_input_sources(host, node)
+        picks, _pick_err = resolve_input_picks(getattr(node, "params", None), len(sources))
+        if picks:
+            sources = [sources[i] for i in picks]
         origin = []
-        for src in multi_input_sources(host, node):
+        for src in sources:
             path = ""
             sspec = get_spec(getattr(src, "name", ""))
             if sspec is not None and sspec.kind == KIND_SOURCE:
@@ -1655,6 +1681,8 @@ def _result_error(results):
 #   加一项的回归面太大；前缀标记只改"怎么拼文案 / 怎么填表格"一处，
 #   而且**显示时会去掉标记**，用户在表格里看到的就是纯文案。
 # ----------------------------------------------------------------------
+PICK_PARAM_PREFIX = "input_pick"
+PICK_PARAM_LEGACY = ("cm_pick",)  # 通道合并的历史键（旧 .vfproj）
 LOG_ERROR_MARK = "\u26a0"        # ⚠ 只用来传递"这行是错误"，不给用户看
 
 

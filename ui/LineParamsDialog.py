@@ -16,7 +16,7 @@ from core.NodeRegistry import SOURCE_KEY, AUTO_SOURCE, get_spec
 # 参数校验（批次4 目标4）：规则表写在各算子里，这里只负责"跑一遍 + 把结果显示出来"
 from core.ParamRules import run_validation
 # ★ 批次7 目标1-M2：多输入端口的两件引擎侧零件（模块级函数，不新增 MainWindow 方法）
-from core.flow_engine import multi_input_sources, swap_node_inputs
+from core.flow_engine import multi_input_sources
 # ★ 批次7 目标1-M1b：多点「点选对应点」窗口（纯代码搭、不占 .ui —— 与框选工具同一做法）
 from ui.PointSelectDialog import PointSelectDialog
 
@@ -2107,24 +2107,28 @@ class LineParamsDialog(QDialog):
             return None
         return spec if int(getattr(spec, "max_inputs", 1) or 1) > 1 else None
 
-    def _install_multi_input_row(self):
-        """多输入节点：把「图像输入」里那一行「图像源：」改成**两行**输入源（幂等）。
+    def _multi_input_row_count(self):
+        """多输入节点要显示的输入源行数（= spec.max_inputs，1~8；单输入节点返回 1）。"""
+        spec = self._multi_input_spec()
+        if spec is None:
+            return 1
+        try:
+            return max(1, min(int(getattr(spec, "max_inputs", 1) or 1), 8))
+        except Exception:
+            return 1
 
-        ★ M2 第 2 次修改（用户 2026.12.5 的窗口要求）：
-          · **沿用原「图像源：」那一行的样式**（左标签 + 右下拉，2:8），不做通栏、不加灰字说明；
-          · 第 1 行标签改「输入源1：」，下拉**置灰只读**显示「节点：xxx」（或「（未接线）」）；
-          · 第 2 行是**新增的同款一行**（同一个布局、同样的字距）；
-          · 「交换」按钮做成**小按钮**放在两行右下方（不再是通栏大按钮）。
+    def _install_multi_input_row(self):
+        """多输入节点：把「图像输入」里那一行「图像源：」改成**N 行**输入源（幂等）。
+
+        ★ M2 第 2 次修改（用户 2026.12.10 报"通道合并只显示两个输入源"）：
+          · 行数 = `spec.max_inputs`（**按能力动态**，不再写死 2 行）；
+          · 沿用原「图像源：」那一行的样式（左标签 + 右下拉，2:8）；
+          · 第 k 行（k≥2）是新增的同款一行，属性名 `input_label_k` / `input_source_k`；
+          · 「交换」按钮**只在 2 路时**出现（3 路及以上由连线顺序决定）。
         """
         if self._multi_input_spec() is None:
             return
-        if getattr(self, "input_source_2", None) is not None:
-            _lay = self.ui.findChild(QVBoxLayout, "verticalLayout_7")
-            if _lay is not None:
-                self._pin_multi_input_group_height(_lay)
-                self._ensure_multi_input_bottom_stretch(_lay)
-            self._refresh_multi_input_rows()
-            return
+        n = self._multi_input_row_count()
         layout = self.ui.findChild(QVBoxLayout, "verticalLayout_7")
         combo1 = getattr(self, "input_source", None)
         if layout is None or combo1 is None:
@@ -2140,39 +2144,43 @@ class LineParamsDialog(QDialog):
                 pass
         # ★ 不要 setEnabled(False)：置灰后文字变浅、看不清是哪个上游（实测截图"节点：图片源"
         #   几乎看不清）。这里保持**正常颜色**，但下拉里只放一条 ⇒ 等价于只读展示。
-        # 第二行：与第一行同款（QLabel + QComboBox，2:8 拉伸）
-        self.input_label_2 = QLabel("输入源2：")
-        self.input_source_2 = QComboBox()
-        try:
-            if label1 is not None:
-                self.input_label_2.setFont(label1.font())
-            self.input_source_2.setFont(combo1.font())
-            # ★ 垂直策略钉 Fixed：组被拉高时不许把"标签 / 下拉"拉高（否则 125% 下看起来分两行）
-            self.input_label_2.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
-            self.input_source_2.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
-        except Exception:
-            pass
-        row2 = QHBoxLayout()
-        row2.addWidget(self.input_label_2, 2)
-        row2.addWidget(self.input_source_2, 8)
-        layout.addLayout(row2)
-        # 「交换」：小按钮，右对齐（不占满一行）
-        self.multi_input_swap = QPushButton("交换")
-        try:
-            self.multi_input_swap.setAutoDefault(False)
-            self.multi_input_swap.setDefault(False)
-            self.multi_input_swap.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-            self.multi_input_swap.setMaximumWidth(
-                self.multi_input_swap.fontMetrics().width("交换") + 28)
-        except Exception:
-            pass
-        self.multi_input_swap.clicked.connect(self.on_swap_inputs)
-        swap_row = QHBoxLayout()
-        swap_row.addStretch(1)
-        swap_row.addWidget(self.multi_input_swap)
-        layout.addLayout(swap_row)
+        # 第 2..n 行：与第一行同款（QLabel + QComboBox，2:8 拉伸），**缺哪行补哪行**（幂等）
+        for k in range(2, n + 1):
+            if getattr(self, "input_source_%d" % k, None) is not None:
+                continue
+            label = QLabel("输入源{0}：".format(k))
+            combo = QComboBox()
+            combo.setObjectName("input_source_{0}".format(k))
+            try:
+                if label1 is not None:
+                    label.setFont(label1.font())
+                combo.setFont(combo1.font())
+                # ★ 垂直策略钉 Fixed：组被拉高时不许把"标签 / 下拉"拉高（否则 125% 下看起来分两行）
+                label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+                combo.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+            except Exception:
+                pass
+            setattr(self, "input_label_{0}".format(k), label)
+            setattr(self, "input_source_{0}".format(k), combo)
+            row = QHBoxLayout()
+            row.addWidget(label, 2)
+            row.addWidget(combo, 8)
+            layout.addLayout(row)
+        # ★ v2.2.4（用户 2026.12.11 明确要求）：**删除「交换」按钮** ——
+        #   输入顺序一律在每行的下拉里选（写 input_pickK），不再靠交换。
         # ★ M3 第 3 次修改（用户 2026.12.10 报"基本参数页错位"）：底部弹簧吸收多余高度
         self._ensure_multi_input_bottom_stretch(layout)
+        # ★ v2.2.4：**所有多输入节点**的输入源行都可选（改选写 input_pickK；能力在引擎侧统一）
+        if self._pick_inputs_enabled():
+            for k in range(1, n + 1):
+                combo = self._pick_row_combo(k)
+                if combo is not None and not getattr(combo, "_pick_hooked", False):
+                    try:
+                        combo.currentIndexChanged.connect(
+                            lambda _i, row=k: self._on_pick_input_changed(row))
+                        combo._pick_hooked = True
+                    except Exception:
+                        pass
         self._refresh_multi_input_rows()
 
     def _ensure_multi_input_bottom_stretch(self, layout):
@@ -2227,36 +2235,71 @@ class LineParamsDialog(QDialog):
         except Exception:
             pass
 
+    def _pick_inputs_enabled(self):
+        """所有多输入节点都允许选输入源（v2.2.4：从「通道合并」推广到全部）。
+
+        ★ 用户 2026.12.11：图像拼接/图像折叠（叠加）等也必须是"选"的，不能只看接线顺序。
+        """
+        return self._multi_input_spec() is not None
+
+    def _pick_row_combo(self, k):
+        """第 k 行（k 从 1 起）的输入源下拉。"""
+        return getattr(self, "input_source" if k == 1
+                       else "input_source_{0}".format(k), None)
+
+    def _on_pick_input_changed(self, k):
+        """用户改了第 k 行的上游 ⇒ 写进 `input_pickK`（存**上游索引**，不存节点名）。"""
+        if self.node is None:
+            return
+        combo = self._pick_row_combo(k)
+        if combo is None:
+            return
+        index = combo.currentIndex()
+        if index < 0:
+            return
+        self.node.params["input_pick{0}".format(k)] = int(index)
+        try:
+            self.main_window.flow_page_mgr.mark_dirty()
+        except Exception:
+            pass
+
     def _refresh_multi_input_rows(self):
-        """按**连线顺序**刷新两行：有上游就显示「节点：名字」，没有就「（未接线）」"""
-        for index, combo in ((0, getattr(self, "input_source", None)),
-                             (1, getattr(self, "input_source_2", None))):
+        """刷新各行：每行都列出**全部上游**（`#k 节点：名字`），把 params 里的选择回填。
+
+        ★ v2.2.4：所有多输入节点都是"可选"（不再是只读展示）；选择存 `input_pickK`。
+        """
+        n = self._multi_input_row_count()
+        sources = multi_input_sources(self.main_window, self.node) \
+            if self.main_window is not None else []
+        for index in range(n):
+            combo = getattr(self, "input_source" if index == 0
+                            else "input_source_{0}".format(index + 1), None)
             if combo is None:
                 continue
-            sources = multi_input_sources(self.main_window, self.node) \
-                if self.main_window is not None else []
-            text = ("节点：{0}".format(getattr(sources[index], "name", "?"))
-                    if index < len(sources) else "（未接线）")
             combo.blockSignals(True)
             try:
                 combo.clear()
-                combo.addItem(text)
-                # ★ clear() 之后 currentIndex 会停在 -1，光 addItem 不会自动回到第 0 项
-                #   （实测 currentText() 是空串）⇒ 显式选第 0 项。
-                combo.setCurrentIndex(0)
+                if not sources:
+                    combo.addItem("（未接线）")
+                    combo.setEnabled(False)
+                    continue
+                combo.setEnabled(True)
+                for pos, upstream in enumerate(sources):
+                    combo.addItem("#{0} 节点：{1}".format(
+                        pos + 1, getattr(upstream, "name", "?")), pos)
+                current = index
+                if self.node is not None:
+                    try:
+                        current = int(self.node.params.get(
+                            "input_pick{0}".format(index + 1), index))
+                    except Exception:
+                        current = index
+                current = max(0, min(current, len(sources) - 1))
+                combo.setCurrentIndex(current)
+                if self.node is not None:
+                    self.node.params["input_pick{0}".format(index + 1)] = current
             finally:
                 combo.blockSignals(False)
-
-    def on_swap_inputs(self):
-        """交换两路输入的顺序（= 交换这两条边在 flow_edges 里的先后）"""
-        if self.node is None or self.main_window is None:
-            return
-        if swap_node_inputs(self.main_window, self.node):
-            self._refresh_multi_input_rows()
-            try:
-                self.main_window.flow_page_mgr.mark_dirty()
-            except Exception:
-                pass
 
     def _roi_cap(self):
         """读算子声明的 UI 能力：spec.ui["roi"]（缺省 = full）"""

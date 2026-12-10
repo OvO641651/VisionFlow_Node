@@ -423,8 +423,8 @@ VisionFlowNoed/                    （= git 根；目录名少个 d）
 | 图像处理 | 取反 | process | 0 | —— | `ops/process/InvertOps.py` |
 | 图像处理 | 滤波 | process | 3 | 方式、核大小（奇数）、高斯标准差 | `ops/process/BlurOps.py` |
 | 图像处理 | 二值化 | process | 15 | 阈值方式（**7 档**：固定阈值 / Otsu / 自适应 / 硬阈值（区间）/ 均值 / 高斯 / Sauvola）、阈值、最大值、类型、低/高阈值、核宽/高、比较类型、阈值偏移量、高斯核尺寸/标准差、校正系数、动态范围、分割类型；★ 区间档 low>high 时区间外为前景；非法参数跳过并标红 | `ops/process/ThresholdOps.py` |
-| 图像处理 | 形态学 | process | 4 | 运算（7 档）、核形状、核大小（奇数）、迭代次数 | `ops/process/MorphologyOps.py` |
-| 图像处理 | 边缘提取 | process | 4 | 方法（Canny/Sobel/Laplacian）、低/高阈值、核大小 | `ops/process/EdgeExtractOps.py` |
+| 图像处理 | 形态学 | process | 4 | 运算（**11 档**：腐蚀/膨胀/开/闭/梯度/顶帽/黑帽/骨架/开-闭/闭-开/击中击不中）、核形状、核大小（奇数）、迭代次数 | `ops/process/MorphologyOps.py` |
+| 图像处理 | 边缘提取 | process | 4 | 方法（Canny/Sobel/Laplacian/**Scharr**）、低/高阈值、核大小 | `ops/process/EdgeExtractOps.py` |
 | 图像处理 | **图像缩放** | process | 4 | 缩放系数（0.05~16）、目标宽 / 高（0=按系数）、插值方式（最近邻 / 线性 / 立方）；**尺寸会变 ⇒ 作用于整图** | `ops/process/ZoomOps.py` |
 | 图像处理 | **图像旋转** | process | 5 | 角度（**正 = 逆时针**）、保持原尺寸、中心 X / Y（-1 = 图心）、边界填充（黑 / 白 / 边缘复制 / 镜像）；**不保持原尺寸时自动扩边** | `ops/process/RotateOps.py` |
 | 图像处理 | **图像平移** | process | 3 | 水平 / 垂直位移（正 = 右 / 下）、边界填充；尺寸不变 ⇒ 可只动 ROI | `ops/process/TranslateOps.py` |
@@ -442,6 +442,7 @@ VisionFlowNoed/                    （= git 根；目录名少个 d）
 | 检测 | **圆识别** | detect | 5 | dp、minDist、param1、param2、minRadius（maxRadius 界面未提供 = 0 不限） | `ops/detect/CircleDetectOps.py` |
 | 识别 | **人脸识别** | **detect** | 4 | 级联文件（**不设默认值**、`per_node` 节点级参数）、缩放步长、最小邻居数、最小人脸尺寸；图像原样透传 + 绿框只画显示层；级联按 (路径, mtime, 大小) 缓存 | `ops/detect/FaceDetectOps.py` |
 | 颜色处理 | **颜色空间转换** | **process** | 6 | ★ **目标2-M1**：转换类型（RGB→灰度 / HSV / HSI / YUV）· 灰度方式 **9 种**（通用加权 / 平均 / 自设比例 / 通道最小值 / 通道最大值 / R / G / B / 无约束加权和）· R / G / B 权重（自设 / 无约束时）· 显示通道；★ **支持 ROI**；输出灰度内容（三通道同值）；HSV / HSI 通道统一映射 0~255 | `ops/color/ColorSpaceOps.py` |
+| 颜色处理 | **通道合并** | **process** | 4 | ★ **目标2-M2**：来源颜色空间（BGR / HSV / YUV）· 输入1/2/3 放到第几位置（三者必须是排列）；三路单通道 → BGR，输出恒 3 通道；三路尺寸须一致；★ BGR 往返 0 差、HSV/YUV 往返 ≤2/≤1；`ui` 里 `roi = none` | `ops/color/ChannelMergeOps.py` |
 | 识别 | **颜色提取** | **process** | 13 | 颜色模型（HSV / RGB）+ 6 + 6 个阈值（**都是"进度条 + 微调框"**，HSV 的 H 为 0~179）；**阈值内保留原色、阈值外置黑**；只处理 ROI | `ops/color/ColorExtractOps.py` |
 
 > 每个节点的**参数含义与默认值**见《用户手册》第七节；**实现原理**见《代码说明书》；

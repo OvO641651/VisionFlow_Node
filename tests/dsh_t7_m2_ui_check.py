@@ -100,21 +100,23 @@ check("② 「图像输入」里是两行：输入源1（原下拉位）+ 输入
       and dlg.input_label_2.text().startswith("输入源2")
       and combo1.isVisible() and combo2.isVisible(), None)
 
-check("③ 两行都显示上游节点名（只读：各只有 1 个条目，不给选）",
-      combo1.currentText() == "节点：图片源" and combo2.currentText() == "节点：灰度"
-      and combo1.count() == 1 and combo2.count() == 1,
-      (combo1.currentText(), combo2.currentText(), combo1.count(), combo2.count()))
+check("③ v2.2.4：两行都列出全部上游（选项带 #k，可点选）",
+      combo1.count() >= 2 and combo1.itemText(0).startswith("#1 ")
+      and combo2.count() >= 2 and combo2.itemText(0).startswith("#1 ")
+      and combo1.isEnabled() and combo2.isEnabled(),
+      ([combo1.itemText(i) for i in range(combo1.count())],
+       [combo2.itemText(i) for i in range(combo2.count())]))
 
 swap = getattr(dlg, "multi_input_swap", None)
-check("④ 「交换」是个小按钮（不占满一行，宽度 < 200）",
-      swap is not None and swap.isVisible() and swap.width() < 200,
-      None if swap is None else (swap.text(), swap.width()))
+check("④ v2.2.4：**没有「交换」按钮**（输入顺序改成下拉里选）",
+      swap is None or not swap.isVisible(), None if swap is None else swap.text())
 
-swap.click()
+combo1.setCurrentIndex(1)
 pump(4)
-check("⑤ 点「交换」⇒ 两行的节点名互换",
-      combo1.currentText() == "节点：灰度" and combo2.currentText() == "节点：图片源",
-      (combo1.currentText(), combo2.currentText()))
+check("⑤ 改选第 1 行的上游 ⇒ 写进 node.params['input_pick1']",
+      int(dlg.node.params.get("input_pick1", -1)) == 1
+      and combo1.currentText() == combo2.currentText(),
+      (dlg.node.params.get("input_pick1"), combo1.currentText(), combo2.currentText()))
 
 group = dlg.ui.findChild(QGroupBox, "groupBox_2")
 check("⑥ 组框标题改成「图像运算」（原「ROI区域」）",
