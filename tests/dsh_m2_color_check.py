@@ -104,7 +104,15 @@ if MODE == 'after':
           spec is not None and spec.kind == "process", None if spec is None else spec.kind)
     check('① 改后：「颜色」这个名字不再对应任何算子（改名不留旧入口）',
           get_spec("颜色") is None)
-    check('① 改后：13 个参数（模型 + HSV 6 + RGB 6）', len(spec.param_specs) == 13,
+    # ★ 2026.12.11 批次7 目标2-M4 扩档（v2.4.1）：参数从 13 个变 44 个
+    #   （+区间数/输出/反选/最小面积/最大面积 5 个；区间1 增 HSI/YUV 两套 12 行；
+    #    区间2/3 各 7 个：模型 + 通用分量 c1/c2/c3 的下限上限）。
+    #   断言强度不降：既钉总数，也钉关键的 5 个全局参数真的存在。
+    _keys = [e[0] for e in spec.param_specs]
+    check('① 改后：44 个参数（M4 扩档后；老 13 + 全局 5 + HSI/YUV 12 + 区间2/3 各 7）',
+          len(spec.param_specs) == 44
+          and all(k in _keys for k in ("range_count", "output_mode", "invert",
+                                       "min_area", "max_area")),
           len(spec.param_specs))
 
     # ==================================================================

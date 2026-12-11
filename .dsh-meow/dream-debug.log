@@ -2122,3 +2122,16 @@
 [2026-12-11T10:37:45.691Z] dream done session=7d66e05e groups=3 stamped=16
 [2026-12-11T10:38:58.473Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
 [2026-12-11T10:40:42.429Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T10:46:30.804Z] pre-step first pid=17768 sid=7d66e05e priorUser=116 userMsgs=1
+[2026-12-11T10:46:30.817Z] hit-chain pid=17768 sid=7d66e05e textLen=23 hit=yes
+[2026-12-11T10:46:45.505Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T10:51:13.359Z] hit-chain pid=17768 sid=7d66e05e textLen=39 hit=null
+[2026-12-11T10:51:32.101Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T11:05:37.961Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T11:16:35.481Z] hit-chain pid=17768 sid=7d66e05e textLen=97 hit=yes
+[2026-12-11T11:16:44.686Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T11:20:43.186Z] hit-chain pid=17768 sid=7d66e05e textLen=19 hit=yes
+[2026-12-11T11:20:57.714Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T11:22:54.649Z] hit-chain pid=17768 sid=7d66e05e textLen=83 hit=yes
+[2026-12-11T11:23:12.960Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T11:24:28.358Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false

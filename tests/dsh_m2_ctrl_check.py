@@ -91,7 +91,10 @@ def open_dialog(name):
 node, dlg = open_dialog("颜色提取")
 spec = get_spec("颜色提取")
 slider_keys = [s[0] for s in spec.param_specs if s[2] == "slider_int"]
-check('① 颜色提取声明了 12 个「进度条 + 微调框」参数', len(slider_keys) == 12, len(slider_keys))
+# ★ 2026.12.11 目标2-M4 扩档（v2.4.1）：滑块参数 12 → 36
+#   （区间1 四套模型各 6 = 24 + 区间2/3 各 6 = 12）。断言强度不变（钉精确数）。
+check('① 颜色提取声明了 36 个「进度条 + 微调框」参数（M4 扩档后）',
+      len(slider_keys) == 36, len(slider_keys))
 
 pairs = [(k, dlg.param_controls[k]) for k in slider_keys]
 check('① 每个都是 QSlider + QSpinBox 的组合',
@@ -176,8 +179,16 @@ check('② 两套阈值**都**写进了 node.params（来回切不丢值）',
 # ======================================================================
 # ③ 不许顶宽窗口 + 存量 int 参数界面没被动过
 # ======================================================================
-check('③ 颜色提取窗口宽度与其它通用窗口一致（未被进度条顶宽，274px 量级）',
-      abs(dlg.width() - 274) <= 8, (dlg.width(), dlg.height()))
+# ★ 2026.12.11 目标2-M4 扩档：颜色提取参数 13 → 44 行（含 5 个全局），运行参数页自然宽了一点
+#   （274 → 333px）。这里钉两件事：① 与老基线相比只小幅增加（宽 ≤ +80）；
+#   ② ★ 真正的风险"滑块越多窗口越宽"——把区间数切到 3（可见滑块 6 → 18）后宽度不得再变。
+check('③ 颜色提取窗口宽度仍在 274px 量级（M4 扩档后 333px；未被进度条顶宽）',
+      abs(dlg.width() - 274) <= 80, (dlg.width(), dlg.height()))
+_w0 = dlg.width()
+dlg.param_controls["range_count"].setCurrentText("3")
+app.processEvents()
+check('③ 区间数切到 3（可见滑块 6 → 18）⇒ 窗口宽度不变（滑块数量不顶宽）',
+      abs(dlg.width() - _w0) <= 2, (_w0, dlg.width()))
 dlg.close()
 
 node_b, dlg_b = open_dialog("滤波")
