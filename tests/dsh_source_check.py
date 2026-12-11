@@ -66,7 +66,7 @@ check("处理 / 检测识别 / 颜色处理 三组的叶子都对（2026.10.14�
                                   "滤波", "图像拼接", "图像平移", "取反", "图像缩放", "透视变换", "形态学",
                                   "图像旋转", "图像运算", "图像增强"]
       and groups.get("检测识别") == ["直线识别", "圆识别", "人脸识别"]
-      and groups.get("颜色处理") == ["通道合并", "颜色空间转换", "颜色提取"], groups)
+      and groups.get("颜色处理") == ["通道合并", "通道运算", "颜色空间转换", "颜色提取"], groups)
 check("树里每个叶子都已注册（识别类也实现之后，没有「未实现」的叶子了）",
       sorted([x for x in leaves if get_spec(x) is None]) == [],
       sorted([x for x in leaves if get_spec(x) is None]))

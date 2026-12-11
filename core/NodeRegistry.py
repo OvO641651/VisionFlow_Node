@@ -226,6 +226,7 @@ from ops.detect.FaceDetectOps import FACE_SPECS       # noqa: E402
 from ops.color.ColorExtractOps import COLOR_SPECS     # noqa: E402
 from ops.color.ColorSpaceOps import COLOR_SPACE_SPECS  # noqa: E402
 from ops.color.ChannelMergeOps import CHANNEL_MERGE_SPECS  # noqa: E402
+from ops.color.ChannelMathOps import CHANNEL_MATH_SPECS  # noqa: E402
 # 检测类算子（直线 / 圆）：2026.10.14 起各自一个文件
 from ops.detect.LineDetectOps import LINE_SPECS        # noqa: E402
 from ops.detect.CircleDetectOps import CIRCLE_SPECS    # noqa: E402
@@ -262,6 +263,7 @@ _register_category(FACE_SPECS, KIND_DETECT)       # 人脸：不改图，只产�
 _register_category(COLOR_SPECS, KIND_PROCESS)     # 颜色提取：改图（阈值外置黑），下游看得见（处理类）
 _register_category(COLOR_SPACE_SPECS, KIND_PROCESS)  # 颜色空间转换（批次7 目标2-M1）
 _register_category(CHANNEL_MERGE_SPECS, KIND_PROCESS)  # 通道合并（批次7 目标2-M2，3 路输入）
+_register_category(CHANNEL_MATH_SPECS, KIND_PROCESS)   # 通道运算（批次7 目标2-M3，同图通道间）
 _register_category(LINE_SPECS, KIND_DETECT)      # 直线：不改图，只出线段（检测类）
 _register_category(CIRCLE_SPECS, KIND_DETECT)    # 圆：不改图，只出圆（检测类）
 

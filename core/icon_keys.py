@@ -48,6 +48,7 @@ ICON_KEYS = {
     "颜色空间转换": "colorspace",
     # ★ 批次7 目标2-M2：通道合并（svg 未到位 ⇒ 缺文件自动灰方块）
     "通道合并": "channelmerge",
+    "通道运算": "channelmath",
     "警告（测试用）": "warn",
     # 树上的四个分组（分组本身不画在节点上，但留着供将来用）
     "采集": "group_source",

@@ -464,6 +464,11 @@
                 </item>
                 <item>
                  <property name="text">
+                  <string>通道运算</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
                   <string>颜色空间转换</string>
                  </property>
                 </item>
