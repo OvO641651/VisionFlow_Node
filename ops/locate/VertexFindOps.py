@@ -965,7 +965,7 @@ VERTEX_FIND_SPECS = (
         "validate": validate_vertex,
         # ★ 卡尺可在主画布拖拽编辑；★ 用户 2026.12.12 问题 7：不再用独立 ROI（矩形即检测范围）
         #   ★ 折叠：几何类参数收进「卡尺几何」折叠组（用户 2026.12.12 要求「参数加折叠按钮」）
-        "ui": {"roi": "none", "caliper_edit": True,
+        "ui": {"roi": "none", "caliper_edit": "rect",
                "fold": {"label": "卡尺几何",
                         "keys": ("vf_rect_cx", "vf_rect_cy", "vf_rect_w", "vf_rect_h",
                                  "vf_rect_angle", "vf_rect_turn", "vf_rect_count",

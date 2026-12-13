@@ -383,6 +383,15 @@ class GenericProcessDialog(LineParamsDialog):
                 dlayout.addStretch(1)
             self._unify_editor_heights()
             self._fit_display_scroll()
+        # ★ 2026.12.13 用户问题④：提示行 `validate_hint` 的 minimumSizeHint 是 200px，
+        #   在 274px 窄窗口下会把内容顶宽（控件右缘超出视口、滚动条遮住下拉箭头）⇒ 允许压缩 + 换行。
+        try:
+            hint = self.ui.findChild(QLabel, "validate_hint")
+            if hint is not None:
+                hint.setMinimumWidth(0)
+                hint.setWordWrap(True)
+        except Exception:
+            pass
         # 行联动只绑一次（两个页的依赖关系可能跨页：显示结果页的 visible_when 依赖运行参数页的开关）
         self._bind_linked_rows()
 
@@ -616,7 +625,17 @@ class GenericProcessDialog(LineParamsDialog):
                 continue
             self.param_controls[key] = widget
             row = QHBoxLayout()
-            row.addWidget(QLabel("{0}:".format(label)))
+            # ★ 2026.12.13 用户问题④：长标签**允许换行**（"卡尺高(扫描长度，0=自动)" 这类
+            #   否则会把行撑得很宽、文字被裁）；下拉框**限宽**，剩余宽度留给标签。
+            lab = QLabel("{0}:".format(label))
+            row.addWidget(lab)
+            try:
+                if isinstance(widget, QComboBox):
+                    widget.setMaximumWidth(190)
+                    widget.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLength)
+                    widget.setMinimumContentsLength(4)
+            except Exception:
+                pass
             row.addWidget(widget, 1)
             layout.addLayout(row)
             # ★ 2026.12.12：属于折叠组的行登记起来（折叠时整行隐藏）

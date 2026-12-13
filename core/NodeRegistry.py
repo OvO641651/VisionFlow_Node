@@ -238,6 +238,10 @@ from ops.detect.CircleDetectOps import CIRCLE_SPECS    # noqa: E402
 # ★ 批次7 目标3-M1：定位（顶点查找）+ 配对测量（点点测量）
 from ops.locate.VertexFindOps import VERTEX_FIND_SPECS      # noqa: E402
 from ops.measure.PointToPointOps import POINT_TO_POINT_SPECS  # noqa: E402
+# ★ 批次7 目标3-M2：直线查找（定位）
+from ops.locate.LineFindOps import LINE_FIND_SPECS           # noqa: E402
+# ★ 批次7 目标3-M2：点线测量（测量）
+from ops.measure.PointLineOps import POINT_LINE_SPECS        # noqa: E402
 
 _register_category(GRAY_SPECS, KIND_PROCESS)         # 处理类：灰度
 _register_category(INVERT_SPECS, KIND_PROCESS)       # 取反
@@ -279,6 +283,8 @@ _register_category(CIRCLE_SPECS, KIND_DETECT)    # 圆：不改图，只出圆�
 #   · 点点测量：消费上游 geo（wants_geo=True）
 _register_category(VERTEX_FIND_SPECS, KIND_DETECT)     # 顶点查找（定位）
 _register_category(POINT_TO_POINT_SPECS, KIND_DETECT)  # 点点测量（测量）
+_register_category(LINE_FIND_SPECS, KIND_DETECT)      # 直线查找（定位，M2）
+_register_category(POINT_LINE_SPECS, KIND_DETECT)     # 点线测量（测量，M2）
 
 
 def node_level_param_keys(spec):

@@ -12,7 +12,7 @@
 它按"当前选中节点"显示：选中「点点测量」⇒ 画出它的线 / 两点 / 中点 / 文字；
 选中别的节点或取消选中 ⇒ 自动清掉（与卡尺编辑层同一套时机）。
 """
-from PySide2.QtCore import QLineF, QPointF, QRectF
+from PySide2.QtCore import QLineF, QPointF, QRectF, Qt
 from PySide2.QtGui import QBrush, QColor, QFont, QPen
 from PySide2.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem,
                                QGraphicsRectItem, QGraphicsSimpleTextItem, QGraphicsView)
@@ -22,6 +22,14 @@ PEN_WIDTH_PX = 2.0          # 连线线宽（屏幕像素）★ 手感参数
 POINT_R_PX = 5.0            # 点半径（屏幕像素）★ 手感参数
 MID_R_PX = 3.5              # 中点半径 ★ 手感参数
 FONT_PT = 9                 # 文字字号（pt）★ 手感参数
+LF_LINE_PX = 2.0            # 直线查找结果线宽（屏幕像素）★ 手感参数
+LF_LINE_COLOR = QColor(0, 200, 0)   # 直线查找结果线：绿色（与深蓝卡尺区分，用户 2026.12.14）
+PIXEL_OFFSET = 0.5          # ★ 坐标口径：算法"像素中心=整数"、画布"左上角=整数" ⇒ 绘制 +0.5
+
+
+def _pf(x, y):
+    """把"像素中心"坐标转成画布场景坐标（+0.5，用户 2026.12.14 拍板）。"""
+    return QPointF(float(x) + PIXEL_OFFSET, float(y) + PIXEL_OFFSET)
 
 _C_LINE = QColor(0, 200, 0)
 _C_POINT = QColor(0, 0, 255)
@@ -43,9 +51,14 @@ def node_result_info(host, node):
     if not results or not isinstance(results, list):
         return None
     info = results[0] if isinstance(results[0], dict) else None
-    if not info or "测量点1X" not in info or "测量点2X" not in info:
+    if not info:
         return None
-    return info
+    has_pp = "测量点1X" in info and "测量点2X" in info
+    has_pl = "测量点X" in info and "垂足点X" in info and "直线起点X" in info
+    # ★ 2026.12.14：直线查找结果（只有直线，没有测量点/垂足）
+    has_lf = ("直线起点X" in info and "直线终点X" in info
+              and "垂足点X" not in info and "测量点1X" not in info)
+    return info if (has_pp or has_pl or has_lf) else None
 
 
 class MeasureOverlay(object):
@@ -76,6 +89,82 @@ class MeasureOverlay(object):
         self.rebuild()
 
     # ------------------------------------------------------------------ 绘制
+    def _rebuild_point_line(self, info):
+        """点线测量：直线 + 测量点 + 垂足 + 垂线段（虚线）+ 距离/角度文字。"""
+        scene = self.view.scene() if self.view is not None else None
+        if scene is None:
+            return
+
+        def _fixed(item, z=Z):
+            item.setFlag(QGraphicsItem.ItemIgnoresTransformations, True)
+            item.setZValue(z)
+            scene.addItem(item)
+            self._items.append(item)
+            return item
+        try:
+            px, py = float(info["测量点X"]), float(info["测量点Y"])
+            fx, fy = float(info["垂足点X"]), float(info["垂足点Y"])
+            x1, y1 = float(info["直线起点X"]), float(info["直线起点Y"])
+            x2, y2 = float(info["直线终点X"]), float(info["直线终点Y"])
+        except Exception:
+            return
+        pen = QPen(_C_LINE)
+        pen.setCosmetic(True)
+        pen.setWidthF(PEN_WIDTH_PX)
+        line = QGraphicsLineItem(QLineF(_pf(x1, y1), _pf(x2, y2)))
+        line.setPen(pen)
+        line.setZValue(Z)
+        scene.addItem(line)
+        self._items.append(line)
+        # 垂线段：虚线（屏幕像素，cosmetic）
+        dpen = QPen(_C_MID)
+        dpen.setCosmetic(True)
+        dpen.setWidthF(max(1.0, PEN_WIDTH_PX * 0.8))
+        dpen.setStyle(Qt.DashLine)
+        seg = QGraphicsLineItem(QLineF(_pf(px, py), _pf(fx, fy)))
+        seg.setPen(dpen)
+        seg.setZValue(Z)
+        scene.addItem(seg)
+        self._items.append(seg)
+
+        def _dot(x, y, radius_px, color):
+            item = QGraphicsEllipseItem(QRectF(-radius_px, -radius_px, 2 * radius_px, 2 * radius_px))
+            item.setPen(QPen(color.darker(140), 0))
+            item.setBrush(QBrush(color))
+            item.setPos(_pf(x, y))
+            return _fixed(item, Z + 1)
+
+        _dot(px, py, POINT_R_PX, _C_POINT)
+        _dot(fx, fy, MID_R_PX, _C_MID)
+        node = getattr(getattr(self.view, "host_window", None), "selected_node", None)
+        if node is not None and not bool((node.params or {}).get("pl_show_text", True)):
+            return
+        label = QGraphicsSimpleTextItem("垂距 {0:.2f}   角度 {1:.1f}°".format(
+            float(info.get("垂直距离") or 0.0), float(info.get("垂线角度") or 0.0)))
+        font = QFont()
+        font.setPointSize(FONT_PT)
+        label.setFont(font)
+        label.setBrush(QBrush(_C_TEXT_FG))
+        label.setZValue(Z + 2)
+        scene.addItem(label)
+        self._items.append(label)
+        try:
+            rect = label.boundingRect()
+            bg = QGraphicsRectItem(QRectF(0, 0, rect.width() + 8, rect.height() + 4))
+            bg.setPen(QPen(QColor(0, 0, 0, 0), 0))
+            bg.setBrush(QBrush(_C_TEXT_BG))
+            bg.setZValue(Z + 1)
+            scene.addItem(bg)
+            self._items.append(bg)
+            pos = QPointF(min(px, fx) + PIXEL_OFFSET,
+                          min(py, fy) + PIXEL_OFFSET - rect.height() - 6)
+            label.setPos(pos + QPointF(4, 2))
+            bg.setPos(pos)
+            for it in (label, bg):
+                it.setFlag(QGraphicsItem.ItemIgnoresTransformations, True)
+        except Exception:
+            pass
+
     def rebuild(self):
         scene = self.view.scene() if self.view is not None else None
         if scene is None:
@@ -83,6 +172,27 @@ class MeasureOverlay(object):
         info = self._info
         self.clear()
         if not info:
+            return
+        # ★ 2026.12.14：直线查找结果 —— 覆盖层画**矢量直线**（2px、cosmetic，缩放不变粗）
+        if ("直线起点X" in info and "直线终点X" in info
+                and "垂足点X" not in info and "测量点1X" not in info):
+            try:
+                x1, y1 = float(info["直线起点X"]), float(info["直线起点Y"])
+                x2, y2 = float(info["直线终点X"]), float(info["直线终点Y"])
+            except Exception:
+                return
+            pen = QPen(LF_LINE_COLOR)
+            pen.setCosmetic(True)
+            pen.setWidthF(LF_LINE_PX)
+            line = QGraphicsLineItem(QLineF(_pf(x1, y1), _pf(x2, y2)))
+            line.setPen(pen)
+            line.setZValue(Z)
+            scene.addItem(line)
+            self._items.append(line)
+            return
+        # ★ 2026.12.13 M2：点线测量（点 / 直线 / 垂线段 / 垂足 / 距离文字）
+        if "垂足点X" in info and "直线起点X" in info and "测量点1X" not in info:
+            self._rebuild_point_line(info)
             return
 
         def _fixed(item):
@@ -103,7 +213,7 @@ class MeasureOverlay(object):
         pen = QPen(_C_LINE)
         pen.setCosmetic(True)
         pen.setWidthF(PEN_WIDTH_PX)
-        line = QGraphicsLineItem(QLineF(QPointF(x1, y1), QPointF(x2, y2)))
+        line = QGraphicsLineItem(QLineF(_pf(x1, y1), _pf(x2, y2)))
         line.setPen(pen)
         line.setZValue(Z)
         scene.addItem(line)
@@ -113,7 +223,7 @@ class MeasureOverlay(object):
             item = QGraphicsEllipseItem(QRectF(-radius_px, -radius_px, 2 * radius_px, 2 * radius_px))
             item.setPen(QPen(color.darker(140), 0))
             item.setBrush(QBrush(color))
-            item.setPos(QPointF(px, py))
+            item.setPos(_pf(px, py))
             return _fixed(item)
 
         _dot(x1, y1, POINT_R_PX, _C_POINT)
@@ -142,7 +252,8 @@ class MeasureOverlay(object):
             bg.setZValue(Z + 1)
             scene.addItem(bg)
             self._items.append(bg)
-            pos = QPointF(min(x1, x2), min(y1, y2) - rect.height() - 6)
+            pos = QPointF(min(x1, x2) + PIXEL_OFFSET,
+                          min(y1, y2) + PIXEL_OFFSET - rect.height() - 6)
             label.setPos(pos + QPointF(4, 2))
             bg.setPos(pos)
             for it in (label, bg):

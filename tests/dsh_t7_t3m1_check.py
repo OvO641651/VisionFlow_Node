@@ -104,8 +104,8 @@ check("① 「顶点查找」已注册：kind=detect / 不消费 geo（wants_geo
 check("② 「点点测量」已注册：kind=detect / wants_geo=True",
       pp is not None and pp.kind == "detect" and getattr(pp, "wants_geo", False), pp)
 check("③ 树里新增「定位」「测量」两组，节点名正确",
-      ("定位", ("顶点查找",)) in node_catalog.GROUPS
-      and ("测量", ("点点测量",)) in node_catalog.GROUPS,
+      ("定位", ("顶点查找", "直线查找")) in node_catalog.GROUPS
+      and ("测量", ("点点测量", "点线测量")) in node_catalog.GROUPS,
       node_catalog.GROUPS)
 check("④ 图标键 + 帮助文本齐全（帮助含三段 / 参数独占行）",
       icon_keys.icon_key_for("顶点查找") != icon_keys.GENERIC

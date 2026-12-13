@@ -307,7 +307,11 @@ class GalleryMixin(MainHost):
             # ★ 画布跟不跟：**只有批开始时勾了「自动切换」才刷画面**（用户 2026.10.15 报的问题 ——
             #   不勾时画布也会"自动播放处理后的图片、跑完再切回选中那张"；后来又报了"跑到一半拨开关也会播"）。
             #   不跟随 => show=False：只算不显示；结果照旧进缓存（切回那张图仍看得到）+ 日志逐张写。
-            data = self._execute_static(frame, state["mode"], show=state["follow"])
+            # ★ 用户 2026.12.14：**只有 1 张图**时，"运行全部 / 运行选中"没有区别，
+            #   且用户点执行就是要看结果 ⇒ 强制 show=True（不再被「自动切换」关掉）。
+            #   多图行为保持 §15.2 现状（跟随关 = 只算不显示）。
+            _show = True if len(items) == 1 else bool(state["follow"])
+            data = self._execute_static(frame, state["mode"], show=_show)
             state["done"] += 1
             # ★ M2 第 5 轮：节点级错误**不抛异常**（走 __error__ 通道）⇒ 要主动判，否则
             #   "失败"永远数不到，收尾只会说"共执行 N/N 张"。

@@ -726,6 +726,12 @@ class MainWindow(CameraMixin, VideoMixin, GalleryMixin, FlowEngineMixin, ParamSt
           "树干 / 非节点项不许建节点"的闸门设在**用户入口**（树双击 / 右键菜单 / `dropEvent`）。
         """
         node = self._add_node_to_page(self.flow_page_mgr.current_page, name, pos)
+        # ★ 2026.12.13 用户问题①/②：新建节点**物化默认参数**（直线查找需要，否则运行与编辑层各用一套缺省）
+        try:
+            from core.node_defaults import apply_new_node_defaults
+            apply_new_node_defaults(self, node)
+        except Exception:
+            pass
         self._undo_note("add_node", node)   # ★ 目标4：记一条"新建节点"命令
         # ★ 批次6 目标1-M1：画布 = 固定大画布；这一页**还没"跟过内容"**且已经有节点
         #   （= 新建页首次出现内容 / 刚导入的方案）⇒ 视口**跟到内容**；否则只做

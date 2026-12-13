@@ -487,6 +487,11 @@
                   <string>顶点查找</string>
                  </property>
                 </item>
+                <item>
+                 <property name="text">
+                  <string>直线查找</string>
+                 </property>
+                </item>
                </item>
                <item>
                 <property name="text">
@@ -495,6 +500,11 @@
                 <item>
                  <property name="text">
                   <string>点点测量</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>点线测量</string>
                  </property>
                 </item>
                </item>

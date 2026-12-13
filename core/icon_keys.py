@@ -51,6 +51,8 @@ ICON_KEYS = {
     "通道运算": "channelmath",
     # ★ 批次7 目标3-M1：顶点查找 / 点点测量（svg 未到位 ⇒ 缺文件自动灰方块）
     "顶点查找": "vertexfind",
+    "直线查找": "linefind",
+    "点线测量": "point2line",
     "点点测量": "point2point",
     "警告（测试用）": "warn",
     # 树上的四个分组（分组本身不画在节点上，但留着供将来用）

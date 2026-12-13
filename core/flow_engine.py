@@ -427,10 +427,12 @@ class FlowEngineMixin(MainHost):
                         pass
         display_key = self._camera_display_key(node, mode) if camera_used else None
         # ★ M2 第 6 轮：**出错不刷画布**（以前会把 in_img=源1的图 刷上去，用户看到"图被换了"）
-        if show and not has_error:
-            self._display_image(work_frame, display_key or self._display_key_of(frame))
-            # ★ 2026.12.13 用户问题①：执行完必须刷一次覆盖层（卡尺 + 测量连线）。
-            #   之前只在"换图/选中节点"时刷 ⇒ 跑完看到两个点却没有连线。
+        if show:
+            if not has_error:
+                self._display_image(work_frame, display_key or self._display_key_of(frame))
+            # ★ 2026.12.14 用户问题①：覆盖层刷新**不再被 has_error 吞掉** ——
+            #   下游节点失败时，图像仍按现状"出错不刷"，但卡尺/直线/测量连线
+            #   要按**选中节点的成功结果**刷出来（否则"前面的直线查找"看起来也没结果）。
             _sync_caliper_overlay(self)
 
         # ★ 相机帧**不进结果缓存**（用户 2026.10.7 定）：相机是无界流，每一帧都是新内容，
