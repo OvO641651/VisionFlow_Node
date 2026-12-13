@@ -21,6 +21,9 @@ import sys
 
 PROJ = r'E:\opencv_python_3_8\PySide\VisionFlowNoed'
 PLAN = os.path.join(PROJ, 'plan')
+# ★ 2026.12.12（用户要求）：批次7 期间**不再修改的文档**统一移进 `plan\_冻结_批次7完成后处理\`
+#   ⇒ 三份冻结文档改从这个子目录读（批次7 方案与 AI 工作规范仍在 plan\ 根）。
+FROZEN = os.path.join(PLAN, '_冻结_批次7完成后处理')
 DOCS = {
     '用户手册': 'VisionFlowNode_用户手册_v1.2_2026.12.2.md',
     '代码说明书': 'VisionFlowNode_代码说明书_v1.2_2026.12.2.md',
@@ -44,7 +47,7 @@ def read(path):
     return io.open(path, 'r', encoding='utf-8', newline='').read().replace('\r\n', '\n')
 
 
-docs = {k: read(os.path.join(PLAN, v)) for k, v in DOCS.items()}
+docs = {k: read(os.path.join(FROZEN, v)) for k, v in DOCS.items()}
 # 批次5 目标1 目录重构后：源码按包分目录 ⇒ 全树扫描（跳过 temp/ 与 __pycache__）
 PY_FILES = {}
 for _root, _dirs, _files in os.walk(PROJ):
@@ -125,7 +128,7 @@ for l in sec5.split('\n'):
     if not l.startswith('|'):
         continue
     cells = [c.strip() for c in l.strip('|').split('|')]
-    if len(cells) >= 2 and cells[0] in ('采集', '处理', '图像处理', '检测', '识别', '颜色处理'):
+    if len(cells) >= 2 and cells[0] in ('采集', '处理', '图像处理', '检测', '识别', '颜色处理', '定位', '测量'):
         names.append(cells[1].replace('**', '').strip())
 sys.path.insert(0, PROJ)
 os.chdir(PROJ)
@@ -141,7 +144,8 @@ check('④ 注册表里的算子都写进了 §五 表', [n for n in NODE_SPECS 
 refs = set()
 for text in docs.values():
     refs |= set(re.findall(r'(VisionFlowNode_批次4技术方案_v[0-9.]+_[0-9.]+\.md)', text))
-bad_ref = [r for r in sorted(refs) if not os.path.exists(os.path.join(PLAN, r))]
+bad_ref = [r for r in sorted(refs)
+           if not (os.path.exists(os.path.join(PLAN, r)) or os.path.exists(os.path.join(FROZEN, r)))]
 check('⑤ 文档引用的方案版本文件都存在（%d 个）' % len(refs), refs and bad_ref == [], bad_ref)
 
 # ---- ⑥ 用户手册目录 ↔ 标题 ----

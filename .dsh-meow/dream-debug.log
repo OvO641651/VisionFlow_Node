@@ -2135,3 +2135,171 @@
 [2026-12-11T11:22:54.649Z] hit-chain pid=17768 sid=7d66e05e textLen=83 hit=yes
 [2026-12-11T11:23:12.960Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
 [2026-12-11T11:24:28.358Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T11:48:54.057Z] hit-chain pid=17768 sid=7d66e05e textLen=519 hit=null
+[2026-12-11T11:49:10.905Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T12:07:15.970Z] hit-chain pid=17768 sid=7d66e05e textLen=433 hit=null
+[2026-12-11T12:07:55.532Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T13:09:59.036Z] hit-chain pid=17768 sid=7d66e05e textLen=426 hit=null
+[2026-12-11T13:10:16.196Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T13:17:08.419Z] hit-chain pid=17768 sid=7d66e05e textLen=42 hit=yes
+[2026-12-11T13:17:33.383Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T13:20:16.851Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T13:35:55.731Z] hit-chain pid=17768 sid=7d66e05e textLen=338 hit=null
+[2026-12-11T13:36:38.062Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T13:38:49.785Z] turn-stopping pid=17768 sid=7d66e05e reason=none wasDream=false
+[2026-12-11T23:54:47.038Z] check sid=7d66e05e active=false idle=36957s
+[2026-12-11T23:54:47.094Z] dream start pid=4264 session=7d66e05e rounds=3 T=1796996329779
+[2026-12-11T23:55:18.059Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=true
+[2026-12-11T23:55:18.069Z] dream group 2/3 steered
+[2026-12-11T23:55:38.014Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=true
+[2026-12-11T23:55:38.025Z] dream group 3/3 steered
+[2026-12-11T23:56:02.219Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=true
+[2026-12-11T23:56:02.243Z] dream done session=7d66e05e groups=3 stamped=19
+[2026-12-12T05:21:49.915Z] pre-step first pid=4264 sid=7d66e05e priorUser=126 userMsgs=1
+[2026-12-12T05:21:49.928Z] hit-chain pid=4264 sid=7d66e05e textLen=380 hit=yes
+[2026-12-12T05:22:10.250Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=false
+[2026-12-12T05:38:30.403Z] hit-chain pid=4264 sid=7d66e05e textLen=245 hit=yes
+[2026-12-12T05:38:53.820Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=false
+[2026-12-12T05:43:15.954Z] hit-chain pid=4264 sid=7d66e05e textLen=103 hit=null
+[2026-12-12T05:43:46.829Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=false
+[2026-12-12T06:01:52.819Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=false
+[2026-12-12T10:14:57.222Z] check sid=7d66e05e active=false idle=15184s
+[2026-12-12T10:14:57.255Z] dream start pid=4264 session=7d66e05e rounds=3 T=1797055312814
+[2026-12-12T10:15:31.638Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=true
+[2026-12-12T10:15:31.650Z] dream group 2/3 steered
+[2026-12-12T10:15:53.305Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=true
+[2026-12-12T10:15:53.312Z] dream group 3/3 steered
+[2026-12-12T10:16:19.868Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=true
+[2026-12-12T10:16:19.887Z] dream done session=7d66e05e groups=3 stamped=22
+[2026-12-12T11:03:46.528Z] hit-chain pid=4264 sid=7d66e05e textLen=1751 hit=null
+[2026-12-12T11:04:25.772Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=false
+[2026-12-12T11:07:13.528Z] hit-chain pid=4264 sid=7d66e05e textLen=114 hit=yes
+[2026-12-12T11:07:25.776Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=false
+[2026-12-12T11:11:53.000Z] hit-chain pid=4264 sid=7d66e05e textLen=90 hit=null
+[2026-12-12T11:12:56.251Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=false
+[2026-12-12T11:15:39.939Z] hit-chain pid=4264 sid=7d66e05e textLen=74 hit=null
+[2026-12-12T11:16:25.322Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=false
+[2026-12-12T11:22:15.175Z] pre-step first pid=4264 sid=99355381 priorUser=0 userMsgs=1
+[2026-12-12T11:23:01.330Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T11:23:15.018Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T11:27:26.320Z] hit-chain pid=4264 sid=99355381 textLen=92 hit=yes
+[2026-12-12T11:27:53.607Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T11:29:57.244Z] check sid=99355381 active=false idle=124s
+[2026-12-12T11:31:20.536Z] hit-chain pid=4264 sid=99355381 textLen=135 hit=yes
+[2026-12-12T11:33:01.851Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T11:44:57.257Z] check sid=99355381 active=false idle=31s
+[2026-12-12T11:45:04.284Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T11:47:03.136Z] hit-chain pid=4264 sid=99355381 textLen=81 hit=yes
+[2026-12-12T11:47:29.115Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T11:59:57.259Z] check sid=99355381 active=false idle=748s
+[2026-12-12T12:06:53.820Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T12:14:57.258Z] check sid=99355381 active=false idle=483s
+[2026-12-12T12:20:49.786Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T12:24:55.061Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T12:29:57.262Z] check sid=99355381 active=false idle=302s
+[2026-12-12T12:39:22.771Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T12:41:37.281Z] hit-chain pid=4264 sid=99355381 textLen=319 hit=null
+[2026-12-12T12:44:57.270Z] check sid=99355381 active=false idle=60s
+[2026-12-12T12:51:40.390Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T12:52:07.554Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T12:59:57.277Z] check sid=99355381 active=false idle=497s
+[2026-12-12T13:14:57.286Z] check sid=99355381 active=false idle=1397s
+[2026-12-12T13:28:37.247Z] hit-chain pid=4264 sid=99355381 textLen=861 hit=yes
+[2026-12-12T13:29:20.446Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T13:29:57.282Z] check sid=99355381 active=false idle=37s
+[2026-12-12T13:42:36.751Z] hit-chain pid=4264 sid=99355381 textLen=300 hit=yes
+[2026-12-12T13:42:52.942Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T13:44:57.289Z] check sid=99355381 active=false idle=124s
+[2026-12-12T13:51:44.073Z] hit-chain pid=4264 sid=99355381 textLen=164 hit=yes
+[2026-12-12T13:59:57.375Z] check sid=99355381 active=false idle=61s
+[2026-12-12T14:01:00.636Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T14:01:23.288Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T14:14:57.300Z] check sid=99355381 active=false idle=837s
+[2026-12-12T14:27:34.517Z] hit-chain pid=4264 sid=99355381 textLen=740 hit=null
+[2026-12-12T14:28:10.750Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T14:29:57.302Z] check sid=99355381 active=false idle=107s
+[2026-12-12T14:44:57.306Z] check sid=99355381 active=false idle=1007s
+[2026-12-12T14:59:57.321Z] check sid=99355381 active=false idle=1907s
+[2026-12-12T15:14:57.332Z] check sid=99355381 active=false idle=2807s
+[2026-12-12T15:25:43.882Z] hit-chain pid=4264 sid=99355381 textLen=172 hit=yes
+[2026-12-12T15:29:57.341Z] check sid=99355381 active=false idle=3s
+[2026-12-12T15:35:50.408Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T15:44:57.349Z] check sid=99355381 active=false idle=547s
+[2026-12-12T15:59:57.347Z] check sid=99355381 active=false idle=1447s
+[2026-12-12T16:11:40.670Z] hit-chain pid=4264 sid=99355381 textLen=397 hit=null
+[2026-12-12T16:12:06.639Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T16:14:57.360Z] check sid=99355381 active=false idle=171s
+[2026-12-12T16:21:22.154Z] hit-chain pid=4264 sid=99355381 textLen=240 hit=yes
+[2026-12-12T16:21:35.316Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T16:22:39.479Z] hit-chain pid=4264 sid=99355381 textLen=25 hit=yes
+[2026-12-12T16:29:57.354Z] check sid=7d66e05e active=false idle=18812s
+[2026-12-12T16:29:57.378Z] dream start pid=4264 session=7d66e05e rounds=3 T=1797074185316
+[2026-12-12T16:30:29.449Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=true
+[2026-12-12T16:30:29.457Z] dream group 2/3 steered
+[2026-12-12T16:30:47.554Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=true
+[2026-12-12T16:30:47.564Z] dream group 3/3 steered
+[2026-12-12T16:31:13.572Z] turn-stopping pid=4264 sid=7d66e05e reason=none wasDream=true
+[2026-12-12T16:31:13.594Z] dream done session=7d66e05e groups=3 stamped=25
+[2026-12-12T16:36:32.508Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T16:37:00.638Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T16:44:57.367Z] check sid=99355381 active=false idle=505s
+[2026-12-12T16:59:56.633Z] hit-chain pid=4264 sid=99355381 textLen=521 hit=null
+[2026-12-12T16:59:57.371Z] check sid=99355381 active=false idle=1s
+[2026-12-12T17:00:36.902Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T17:04:08.965Z] hit-chain pid=4264 sid=99355381 textLen=78 hit=null
+[2026-12-12T17:11:41.366Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T17:12:03.458Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T17:14:57.379Z] check sid=99355381 active=false idle=196s
+[2026-12-12T17:21:48.901Z] hit-chain pid=4264 sid=99355381 textLen=219 hit=null
+[2026-12-12T17:22:20.160Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T17:25:29.244Z] hit-chain pid=4264 sid=99355381 textLen=22 hit=yes
+[2026-12-12T17:29:57.382Z] check sid=99355381 active=false idle=4s
+[2026-12-12T17:30:06.473Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T17:44:57.392Z] check sid=99355381 active=false idle=891s
+[2026-12-12T17:47:18.416Z] hit-chain pid=4264 sid=99355381 textLen=335 hit=yes
+[2026-12-12T17:48:23.785Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T17:59:43.340Z] hit-chain pid=4264 sid=99355381 textLen=393 hit=null
+[2026-12-12T17:59:57.392Z] check sid=99355381 active=false idle=14s
+[2026-12-12T18:00:07.443Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T18:02:09.326Z] hit-chain pid=4264 sid=99355381 textLen=34 hit=null
+[2026-12-12T18:11:00.164Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T18:14:57.401Z] check sid=99355381 active=false idle=237s
+[2026-12-12T18:19:42.535Z] hit-chain pid=4264 sid=99355381 textLen=206 hit=null
+[2026-12-12T18:20:16.095Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T18:26:27.580Z] hit-chain pid=4264 sid=99355381 textLen=189 hit=yes
+[2026-12-12T18:29:57.401Z] check sid=99355381 active=false idle=36s
+[2026-12-12T18:31:13.242Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T18:40:33.184Z] hit-chain pid=4264 sid=99355381 textLen=214 hit=null
+[2026-12-12T18:40:47.843Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T18:44:57.404Z] check sid=99355381 active=false idle=250s
+[2026-12-12T18:46:36.109Z] hit-chain pid=4264 sid=99355381 textLen=135 hit=yes
+[2026-12-12T18:46:58.165Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T18:51:34.539Z] hit-chain pid=4264 sid=99355381 textLen=193 hit=yes
+[2026-12-12T18:52:04.729Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-12T18:55:10.082Z] hit-chain pid=4264 sid=99355381 textLen=56 hit=yes
+[2026-12-12T18:59:57.412Z] check sid=99355381 active=false idle=187s
+[2026-12-12T19:00:23.233Z] turn-stopping pid=4264 sid=99355381 reason=none wasDream=false
+[2026-12-13T10:07:52.231Z] check sid=99355381 active=false idle=54449s
+[2026-12-13T10:07:52.315Z] dream start pid=8332 session=99355381 rounds=3 T=1797102023228
+[2026-12-13T10:08:17.651Z] turn-stopping pid=8332 sid=99355381 reason=none wasDream=true
+[2026-12-13T10:08:17.659Z] dream group 2/3 steered
+[2026-12-13T10:08:28.735Z] turn-stopping pid=8332 sid=99355381 reason=none wasDream=true
+[2026-12-13T10:08:28.745Z] dream group 3/3 steered
+[2026-12-13T10:08:49.116Z] turn-stopping pid=8332 sid=99355381 reason=none wasDream=true
+[2026-12-13T10:08:49.140Z] dream done session=99355381 groups=3 stamped=32
+[2026-12-13T12:51:32.669Z] turn-stopping pid=8332 sid=99355381 reason=none wasDream=false
+[2026-12-13T12:55:01.368Z] pre-step first pid=8332 sid=99355381 priorUser=27 userMsgs=1
+[2026-12-13T12:55:01.380Z] hit-chain pid=8332 sid=99355381 textLen=85 hit=yes
+[2026-12-13T13:02:48.236Z] turn-stopping pid=8332 sid=99355381 reason=none wasDream=false
+[2026-12-13T13:12:30.673Z] hit-chain pid=8332 sid=99355381 textLen=220 hit=yes
+[2026-12-13T13:12:40.509Z] turn-stopping pid=8332 sid=99355381 reason=none wasDream=false
+[2026-12-13T13:19:32.390Z] hit-chain pid=8332 sid=99355381 textLen=97 hit=yes
+[2026-12-13T13:19:42.395Z] turn-stopping pid=8332 sid=99355381 reason=none wasDream=false
+[2026-12-13T13:22:50.918Z] hit-chain pid=8332 sid=99355381 textLen=62 hit=yes
+[2026-12-13T13:26:52.745Z] turn-stopping pid=8332 sid=99355381 reason=none wasDream=false
+[2026-12-13T13:31:27.510Z] hit-chain pid=8332 sid=99355381 textLen=99 hit=yes
+[2026-12-13T13:31:39.213Z] turn-stopping pid=8332 sid=99355381 reason=none wasDream=false
+[2026-12-13T13:37:18.222Z] hit-chain pid=8332 sid=99355381 textLen=258 hit=null
+[2026-12-13T13:37:27.481Z] turn-stopping pid=8332 sid=99355381 reason=none wasDream=false
+[2026-12-13T13:40:00.136Z] hit-chain pid=8332 sid=99355381 textLen=67 hit=null
+[2026-12-13T13:44:17.005Z] turn-stopping pid=8332 sid=99355381 reason=none wasDream=false

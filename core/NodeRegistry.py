@@ -67,7 +67,7 @@ class NodeSpec(object):
 
     def __init__(self, name, kind, run, draw=None, format_result=None, whole_image_param=None,
                  param_specs=None, validate=None, help_text="", ui=None,
-                 max_inputs=1, min_inputs=1, run_multi=None):
+                 max_inputs=1, min_inputs=1, run_multi=None, wants_geo=False):
         """
         :param name: 算子名字（和左侧树、流程图上方框里的文字一致）
         :param kind: KIND_PROCESS 或 KIND_DETECT
@@ -117,6 +117,10 @@ class NodeSpec(object):
         self.max_inputs = int(max_inputs or 1)
         self.min_inputs = int(min_inputs or 1)
         self.run_multi = run_multi
+        # ★ 批次7 目标3-M1：几何数据流内核的**能力声明**
+        #   wants_geo=True ⇒ 引擎执行前把上游节点产出的 `geo` 包（点/线/圆）传进
+        #   `run(detector, img, roi, params, geo=None)`；False（缺省）⇒ 老签名四参数，零改动。
+        self.wants_geo = bool(wants_geo)
 
     @property
     def modifies_image(self):
@@ -184,6 +188,7 @@ def _register_category(entries, kind):
             max_inputs=entry.get("max_inputs", 1),   # ★ M2：多输入端口的能力声明
             min_inputs=entry.get("min_inputs", 1),
             run_multi=entry.get("run_multi"),
+            wants_geo=entry.get("wants_geo", False),  # ★ 目标3-M1：几何数据流消费方
             validate=entry.get("validate"),      # 参数校验规则（批次4 目标4），没有就 None
             # ★ 批次6 目标3-M2：说明文本从核心文案表取（节点没写说明就是空串，不崩）
             help_text=_help_texts.HELP.get(entry["name"], ""),
@@ -230,6 +235,9 @@ from ops.color.ChannelMathOps import CHANNEL_MATH_SPECS  # noqa: E402
 # 检测类算子（直线 / 圆）：2026.10.14 起各自一个文件
 from ops.detect.LineDetectOps import LINE_SPECS        # noqa: E402
 from ops.detect.CircleDetectOps import CIRCLE_SPECS    # noqa: E402
+# ★ 批次7 目标3-M1：定位（顶点查找）+ 配对测量（点点测量）
+from ops.locate.VertexFindOps import VERTEX_FIND_SPECS      # noqa: E402
+from ops.measure.PointToPointOps import POINT_TO_POINT_SPECS  # noqa: E402
 
 _register_category(GRAY_SPECS, KIND_PROCESS)         # 处理类：灰度
 _register_category(INVERT_SPECS, KIND_PROCESS)       # 取反
@@ -266,6 +274,11 @@ _register_category(CHANNEL_MERGE_SPECS, KIND_PROCESS)  # 通道合并（批次7 
 _register_category(CHANNEL_MATH_SPECS, KIND_PROCESS)   # 通道运算（批次7 目标2-M3，同图通道间）
 _register_category(LINE_SPECS, KIND_DETECT)      # 直线：不改图，只出线段（检测类）
 _register_category(CIRCLE_SPECS, KIND_DETECT)    # 圆：不改图，只出圆（检测类）
+# ★ 批次7 目标3-M1：定位/测量两个新树干（都不改图 ⇒ KIND_DETECT）
+#   · 顶点查找：内置卡尺找边缘点 → 顶点；同时输出 geo（供下游测量）
+#   · 点点测量：消费上游 geo（wants_geo=True）
+_register_category(VERTEX_FIND_SPECS, KIND_DETECT)     # 顶点查找（定位）
+_register_category(POINT_TO_POINT_SPECS, KIND_DETECT)  # 点点测量（测量）
 
 
 def node_level_param_keys(spec):

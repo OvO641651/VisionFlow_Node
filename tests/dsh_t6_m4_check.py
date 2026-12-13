@@ -101,15 +101,15 @@ print("\n--- ① 菜单结构 / 与左侧树一致 / 不含测试节点 ---")
 menu = view.build_create_menu(QPointF(500.0, 500.0))
 struct = collect_menu(menu)
 tree_struct = tree_structure(w)
-check("一级是 4 个树干", len(struct) == 4, struct)
-check("一级名字 = 采集/处理/检测识别/颜色处理",
-      [g for g, _ in struct] == ["采集", "图像处理", "检测识别", "颜色处理"], struct)
+check("一级是 6 个树干", len(struct) == 6, struct)
+check("一级名字 = 采集/处理/检测识别/颜色处理/定位/测量",
+      [g for g, _ in struct] == ["采集", "图像处理", "检测识别", "颜色处理", "定位", "测量"], struct)
 check("★ 菜单与左侧树逐项一致（分组 + 顺序 + 每个节点名）", struct == tree_struct,
       "menu=%r tree=%r" % (struct, tree_struct))
 flat = [n for _g, names in struct for n in names]
 check("★ 菜单不含「警告（测试用）」", "警告（测试用）" not in flat, flat)
-check("条目总数 = 29（30 个算子去掉测试夹具；M2 加「图像运算」、M3 加「图像拼接 / 图像叠加」、M4 加「图像增强」、M5 加「图像归一化」、目标2-M1 加「颜色空间转换」、目标2-M2 加「通道合并」、目标2-M3 加「通道运算」）",
-      len(flat) == 29, len(flat))
+check("条目总数 = 31（32 个算子去掉测试夹具；目标3-M1 加「顶点查找」「点点测量」；M2 加「图像运算」、M3 加「图像拼接 / 图像叠加」、M4 加「图像增强」、M5 加「图像归一化」、目标2-M1 加「颜色空间转换」、目标2-M2 加「通道合并」、目标2-M3 加「通道运算」）",
+      len(flat) == 31, len(flat))
 check("★ 清单里的节点都在注册表里", all(n in NODE_SPECS for n in flat), flat)
 check("树里仍有「测试」分组（夹具保留）",
       any(w.main_window.tree.topLevelItem(i).text(0) == node_catalog.TEST_GROUP

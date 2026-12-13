@@ -18,8 +18,11 @@ PROJ = r"E:\opencv_python_3_8\PySide\VisionFlowNoed"
 SHOT_DIR = r"E:\opencv_python_3_8\backups\_ui_preview"
 INDEX = os.path.join(SHOT_DIR, "截图索引.md")
 LOG = os.path.join(PROJ, "plan", "pyside6_开发日志.md")
-CHECKLIST = os.path.join(PROJ, "plan", "批次4_验收点清单_v1.md")
-PLAN = os.path.join(PROJ, "plan", "VisionFlowNode_批次4技术方案_v1.53_2026.10.13.md")
+# ★ 2026.12.12（用户要求）：批次7 期间不再修改的文档移进 `plan\_冻结_批次7完成后处理\`
+#   ⇒ 验收点清单与批次4 方案都改从这个子目录读（日志与批次7 方案仍在 plan\ 根）。
+FROZEN = os.path.join(PROJ, "plan", "_冻结_批次7完成后处理")
+CHECKLIST = os.path.join(FROZEN, "批次4_验收点清单_v1.md")
+PLAN = os.path.join(FROZEN, "VisionFlowNode_批次4技术方案_v1.53_2026.10.13.md")
 TEMP = os.environ.get("TEMP", "")
 # 2026.10.13 起用例在工程内 temp/（本文件所在目录）；%TEMP% 兜底
 SUITE_DIRS = [os.path.dirname(os.path.abspath(__file__))] + ([TEMP] if TEMP and os.path.isdir(TEMP) else []) + [d for d in (os.path.join(PROJ, 'temp', 'legacy'), os.path.join(PROJ, 'temp')) if os.path.isdir(d)]   # 批次5 目标1：用例进 tests/，历史留档在 temp/legacy/，工具在 temp/

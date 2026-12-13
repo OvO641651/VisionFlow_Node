@@ -28,6 +28,8 @@ import os
 
 import cv2
 
+from core.draw_guard import display_ok, tuple_items  # ★ M1 修复：显示层安全守卫
+
 # 参数校验的公共零件；规则表写在本文件末尾的 validate_face() 里
 from core.ParamRules import clamp_float, clamp_int, read_float, read_int
 
@@ -126,11 +128,18 @@ def _run_face(detector, img, roi, params):
 
 
 def _draw_face(display_img, results, params):
-    """把每个人脸框画到**显示层**（绿色矩形，和直线一样只在显示图上）"""
-    for item in results:
-        if isinstance(item, (tuple, list)) and len(item) == 4:
+    """把每个人脸框画到**显示层**（绿色矩形，和直线一样只在显示图上）。
+
+    ★ M1 修复：加安全守卫（None display / None results / 坏元素 ⇒ 不画、不抛异常）。
+    """
+    if not display_ok(display_img):
+        return
+    for item in tuple_items(results, 4):
+        try:
             x1, y1, x2, y2 = item
             cv2.rectangle(display_img, (int(x1), int(y1)), (int(x2), int(y2)), (0, 255, 0), 2)
+        except Exception:
+            continue
 
 
 def _format_face(results):

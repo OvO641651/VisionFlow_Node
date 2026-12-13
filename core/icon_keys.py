@@ -49,12 +49,17 @@ ICON_KEYS = {
     # ★ 批次7 目标2-M2：通道合并（svg 未到位 ⇒ 缺文件自动灰方块）
     "通道合并": "channelmerge",
     "通道运算": "channelmath",
+    # ★ 批次7 目标3-M1：顶点查找 / 点点测量（svg 未到位 ⇒ 缺文件自动灰方块）
+    "顶点查找": "vertexfind",
+    "点点测量": "point2point",
     "警告（测试用）": "warn",
     # 树上的四个分组（分组本身不画在节点上，但留着供将来用）
     "采集": "group_source",
     "图像处理": "group_process",
     "检测识别": "group_detect",
     "颜色处理": "group_color",
+    "定位": "group_locate",
+    "测量": "group_measure",
     # ★ 批次6 目标2-M2：树里另外两项也给它图标（测试分组 / 「新建项目」占位项）
     "测试": "group_test",
     "新建项目": "add",

@@ -58,6 +58,12 @@ class ImageGraphicsView(QGraphicsView):
         self._pan_scroll = None         # 中键按下时的 (h, v) 滚动条值
         self._in_pan = False            # 重入锁：改滚动条会同步回投 mouseMove
 
+        # ★ 批次7 目标3-M1 修复第 2 阶段：**主画布卡尺编辑**
+        #   ★ 默认 None ⇒ 本类行为一个字节不变（参数窗口框选工具复用同一个类，绝不能受影响）；
+        #   只有主窗口选中声明了 `ui.caliper_edit` 的节点时才会装上，见 widgets\caliper_edit.py。
+        self.caliper_editor = None
+        self.host_window = None
+
     def set_image(self, cv_img, image_key=None):
         """
         设置并显示一幅 OpenCV 格式的图像（BGR 格式）,将 OpenCV 图像转换并渲染到 UI 的 videoLabel 上
@@ -215,6 +221,13 @@ class ImageGraphicsView(QGraphicsView):
 
     def mousePressEvent(self, event):
         """中键按下 ⇒ 开始拖动画面（只在本实例启用中键拖动时生效）。"""
+        # ★ 卡尺编辑（默认未装 ⇒ 不进入）：左键命中端点手柄 / 主线 ⇒ 吃掉这次按下
+        editor = getattr(self, "caliper_editor", None)
+        if (editor is not None and event.button() == Qt.LeftButton
+                and editor.begin(event.pos())):
+            self.setCursor(Qt.CrossCursor)
+            event.accept()
+            return
         if self.enable_middle_pan and event.button() == Qt.MiddleButton:
             self._pan_start = event.pos()
             self._pan_scroll = (self.horizontalScrollBar().value(),
@@ -226,6 +239,13 @@ class ImageGraphicsView(QGraphicsView):
 
     def mouseReleaseEvent(self, event):
         """中键松开 ⇒ 结束拖动、光标复原。"""
+        # ★ 卡尺编辑：左键松开 ⇒ 把最终主线写进 params（只写一次），光标复原
+        editor = getattr(self, "caliper_editor", None)
+        if editor is not None and editor.dragging():
+            editor.end()
+            self.setCursor(Qt.ArrowCursor)
+            event.accept()
+            return
         if self.enable_middle_pan and event.button() == Qt.MiddleButton:
             self._pan_start = None
             self._pan_scroll = None
@@ -238,6 +258,14 @@ class ImageGraphicsView(QGraphicsView):
         """中键拖动时平移画面；其它情况交给父类（保留原有滚轮缩放等），最后刷新信息条。"""
         # 重入锁：setValue 改滚动条会同步回投 mouseMoveEvent，不锁会无限递归
         if self._in_pan:
+            event.accept()
+            return
+        # ★ 卡尺编辑（默认未装 ⇒ 不进入）：拖动中左键移动 ⇒ 只更新叠加层，不写 params
+        editor = getattr(self, "caliper_editor", None)
+        if (editor is not None and editor.dragging()
+                and (event.buttons() & Qt.LeftButton)):
+            editor.move_to(event.pos())
+            self._emit_info(event.pos())
             event.accept()
             return
         if (self.enable_middle_pan and self._pan_start is not None

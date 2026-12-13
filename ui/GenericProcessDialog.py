@@ -44,9 +44,11 @@
 import os
 
 from PySide2.QtCore import Qt
+from PySide2.QtGui import QColor
 from PySide2.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
                                QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QSlider, QSpinBox, QVBoxLayout, QWidget)
+                               QBoxLayout, QScrollArea, QSizePolicy, QSlider, QSpinBox, QToolButton,
+                               QVBoxLayout, QWidget)
 
 from ui.LineParamsDialog import LineParamsDialog
 from core.NodeRegistry import KIND_SINK, KIND_SOURCE, get_spec
@@ -59,6 +61,18 @@ LINE_ONLY_WIDGETS = ("canny_low", "canny_high", "spin_canny_low", "spin_canny_hi
 #   （ui["params_group"] = "math" ⇒ 用「图像运算」组，并把「运行参数」页删掉）。
 #   为什么：图像运算只有一套参数，用户要求「运行类型放同一页、外观沿用原窗口」。
 PARAMS_GROUP_MATH = "math"
+
+# ★ 批次7 目标3-M1 第 3 阶段：参数可以单独声明「放到**显示结果页**（tab_3）」——
+#   写 `options["group"] = "display"`（**按参数**声明，不是整节点，因为一个节点既有运行参数
+#   又有结果显示项）。窗口按声明把行建到 tab_3 的 `result_layout` 里，**不认节点名**。
+PARAMS_GROUP_DISPLAY = "display"
+
+
+# 「显示结果」页里属于第二个组「图像显示」的参数键（其余进「结果判断」）
+_SHOW_KEYS = frozenset((
+    "vf_show_vertex", "vf_vertex_radius", "vf_show_edges", "vf_show_fit", "vf_show_roi",
+    "vf_ok_color", "vf_ng_color", "vf_alpha",
+))
 
 
 class GenericProcessDialog(LineParamsDialog):
@@ -94,7 +108,10 @@ class GenericProcessDialog(LineParamsDialog):
         #   窗口层纠正完才能把新值写回控件（否则用户看到的还是自己填的那个非法值）
         self._validate_widgets.update(self.param_controls)
         self._tighten_param_rows()    # 微调框挪到紧挨标签（用户 2026.10.7 要求）
-        self._remove_result_tab()     # 处理类没有结构化结果 → 去掉"显示结果"页
+        # ★ 第 3 阶段：声明了「结果显示页」参数（options.group = "display"）的节点**保留** tab_3；
+        #   其余处理类没有结构化结果 ⇒ 照旧去掉"显示结果"页（零回归）。
+        if not self._has_display_params():
+            self._remove_result_tab()     # 处理类没有结构化结果 → 去掉"显示结果"页
         # ★ 第 6 次修改（用户 2026.12.4）：**没有可调参数**的节点 ⇒ 去掉"运行参数"页
         #   （实测受影响：取反 / 图像裁剪 / 警告（测试用）；三个都走本通用窗口）
         if not getattr(self.spec, "param_specs", None):
@@ -207,35 +224,370 @@ class GenericProcessDialog(LineParamsDialog):
         layout.removeWidget(hint)
         layout.addWidget(hint)
 
+    @staticmethod
+    def _is_display_spec(entry):
+        """这一项参数是不是要建在「显示结果」页（options["group"] == "display"）。
+
+        ★ 按**参数**声明而不是按节点：一个节点既有运行参数（卡尺 / 找边），
+          又有结果显示项（结果判断 / 图像显示开关）。
+        """
+        try:
+            options = entry[3] or {}
+        except Exception:
+            return False
+        return str(options.get("group") or "") == PARAMS_GROUP_DISPLAY
+
+    def _has_display_params(self):
+        """本节点有没有「显示结果」页的参数（有 ⇒ 保留 tab_3，没有 ⇒ 照旧删掉）。"""
+        return any(self._is_display_spec(e)
+                   for e in (getattr(self.spec, "param_specs", None) or []))
+
+    def _display_params_layout(self):
+        """「显示结果」页（tab_3）里装参数行的布局 —— `.ui` 里**静态**建好的 `result_layout`。
+
+        ★ 为什么必须静态：运行时给已有页面 setLayout / reparent 控件改层级，
+          项目里踩过 `0xC0000409`（批次6/批次7 都记录在案）。代码只往既有布局里追加行。
+        ★ 批次4 遗留的「检测结果（直线数量）」组（`groupBox_4`）与本类参数无关 ⇒ 藏掉。
+        """
+        legacy = self.ui.findChild(QGroupBox, "groupBox_4")
+        if legacy is not None:
+            legacy.setVisible(False)      # 批次4 遗留的「检测结果（直线数量）」组
+        old = self.ui.findChild(QScrollArea, "result_scroll")
+        if old is not None:
+            old.setVisible(False)         # 老的单滚动区不再用（改两个分组）
+        judge, _show = self._ensure_display_groups()
+        return judge
+
+    def _display_show_layout(self):
+        """「显示结果」页第二个组「图像显示」（开关 / 颜色 / 透明度 / 顶点半径）的布局。"""
+        _judge, show = self._ensure_display_groups()
+        return show
+
+    def _ensure_display_groups(self):
+        """在 tab_3 里**新建**「结果判断」「图像显示」两个分组（各带滚动区）。
+
+        ★ 只往既有 `verticalLayout_result` 里 **append 新控件**，不改 `.ui` 里任何控件的
+          父子关系（运行时 reparent 会 `0xC0000409`）。重复调用幂等。
+        """
+        layout = self.ui.findChild(QVBoxLayout, "verticalLayout_result")
+        if layout is None:
+            return None, None
+        store = getattr(self, "_display_group_layouts", None)
+        if store is None:
+            store = {}
+            self._display_group_layouts = store
+            self._display_scrolls = []
+        for name, title in (("groupBox_judge", "结果判断"), ("groupBox_show", "图像显示")):
+            if name in store:
+                continue
+            box = QGroupBox(title)
+            box.setObjectName(name)
+            # ★ 2026.12.13 用户问题②：新建分组的标题字体要和其它 groupBox 一致
+            ref = self.ui.findChild(QGroupBox, "groupBox_2")
+            if ref is not None:
+                try:
+                    box.setFont(ref.font())
+                except Exception:
+                    pass
+            vbox = QVBoxLayout(box)
+            scroll = QScrollArea()
+            scroll.setObjectName(name + "_scroll")
+            scroll.setFrameShape(QScrollArea.NoFrame)
+            scroll.setWidgetResizable(True)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            scroll.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+            body = QWidget()
+            body.setObjectName(name + "_body")
+            body_layout = QVBoxLayout(body)
+            body_layout.setContentsMargins(0, 0, 0, 0)
+            scroll.setWidget(body)
+            vbox.addWidget(scroll)
+            layout.addWidget(box)
+            store[name] = body_layout
+            self._display_scrolls.append((scroll, body))
+        return store.get("groupBox_judge"), store.get("groupBox_show")
+
     def _build_param_rows(self):
-        """按 param_specs 生成"运行参数"页的行"""
-        layout = self._param_group_layout()
+        """按 param_specs 生成参数行：「运行参数」页 + 「显示结果」页（后者按 options.group 声明）"""
+        # ★ 2026.12.12（用户要求「参数太多影响观感」）：按 ui["fold"] 把一组参数收进折叠区
+        fold = dict((getattr(self.spec, "ui", None) or {}).get("fold") or {})
+        self._fold_keys = set(fold.get("keys") or ())
+        self._folded = bool(fold.get("collapsed", False))
+        self._fold_rows = []
+        self._fold_btn = None
+        specs = list(getattr(self.spec, "param_specs", None) or [])
+        run_specs = [entry for entry in specs if not self._is_display_spec(entry)]
+        display_specs = [entry for entry in specs if self._is_display_spec(entry)]
+
+        # ★ 2026.12.13（用户拍板）：`ui["params_group"] = "basic"` = **整体搬运** ——
+        #   把「运行参数」页的全部参数搬进**基本参数页**的一个独立 groupBox（保留原「图像输入」组），
+        #   建完删掉「运行参数」页。之前的"起点/终点两组"方案用户已否决。
+        ui_cfg = dict(getattr(self.spec, "ui", None) or {})
+        if str(ui_cfg.get("params_group") or "") == "basic":
+            self._build_basic_page(run_specs, ui_cfg)
+            layout = None
+        else:
+            layout = self._param_group_layout()
+        if layout is not None:
+            # ★ M2 第 2 次修改：参数搬到基本参数页时，那个组里**原本就有一个弹簧**
+            #   （LineParamsDialog.__init__ 给「ROI区域」布局收尾用的）⇒ 新加的参数行会排到
+            #   弹簧后面、被顶到组框最底下（实测「运算类型」跑到底部、上面一片空白）。
+            #   先把旧弹簧摘掉，本函数末尾会重新补一个。
+            if self._params_to_basic():
+                self._drop_stretches(layout)
+                self._detach_roi_widgets(layout)
+            self._hide_line_rows(layout)
+            self.param_layout = layout
+            if not specs:
+                # 这一页没有任何可调参数：给一行灰字提示。
+                # 注意文案要短 + 允许换行：QLabel 的 sizeHint 是按**整行文字**宽度算的，
+                # 长句子会把整个对话框顶宽（实测反馈："取反的窗口比别的宽一大截"就是这句长提示造成的）。
+                hint = QLabel("该模块没有可调参数")
+                hint.setStyleSheet("color: #888888;")
+                hint.setWordWrap(True)
+                hint.setToolTip("该模块没有可调参数，只按“基本参数”页里的 ROI / 继承设置处理")
+                layout.addWidget(hint)
+                self._hint_to_bottom(layout)
+                layout.addStretch(1)
+            else:
+                self._build_rows_into(layout, run_specs)
+                self._install_fold_button(layout, fold.get("label") or "参数折叠")
+                self._hint_to_bottom(layout)
+                layout.addStretch(1)
+
+        if display_specs:
+            # ★ 2026.12.13 用户问题①：拆成「结果判断」与「图像显示」两个组（按 key 分）
+            judge_specs = [e for e in display_specs if e[0] not in _SHOW_KEYS]
+            show_specs = [e for e in display_specs if e[0] in _SHOW_KEYS]
+            dlayout = self._display_params_layout()
+            if dlayout is not None and judge_specs:
+                self._build_rows_into(dlayout, judge_specs)
+            slayout = self._display_show_layout()
+            if slayout is not None and show_specs:
+                self._build_rows_into(slayout, show_specs)
+                slayout.addStretch(1)
+            # ★ 用户 2026.12.13：没有"图像显示"参数时**不显示这个空组**；标题可按节点配置。
+            show_group = self.ui.findChild(QGroupBox, "groupBox_show")
+            if show_group is not None:
+                show_group.setVisible(bool(show_specs))
+            judge_group = self.ui.findChild(QGroupBox, "groupBox_judge")
+            title = str((getattr(self.spec, "ui", None) or {}).get("display_judge_title") or "")
+            if judge_group is not None and title:
+                judge_group.setTitle(title)
+            # ★ 2026.12.13 用户问题②：显示结果页要有**只读数值**（照直线/圆识别的做法），
+            #   每次执行后由 `update_result_count(data)` 刷新一次。
+            self._build_result_view(dlayout, (getattr(self.spec, "ui", None) or {}))
+            # ★ 2026.12.13 用户问题①：弹簧必须放在**结果块之后**，否则勾选框与
+            #   「测量结果」之间会被撑出一大段空白。
+            if dlayout is not None:
+                dlayout.addStretch(1)
+            self._unify_editor_heights()
+            self._fit_display_scroll()
+        # 行联动只绑一次（两个页的依赖关系可能跨页：显示结果页的 visible_when 依赖运行参数页的开关）
+        self._bind_linked_rows()
+
+    def _build_basic_page(self, run_specs, ui_cfg):
+        """**整体搬运**：把运行参数全部建到「基本参数」页的一个 groupBox 里。
+
+        用户 2026.12.13 拍板：「基本参数页面不用（起点/终点两组）这个方案了，改回整体搬运的方案」。
+        ★ 只往既有 `horizontalLayout_21` **append 新控件**，不改 `.ui` 里任何控件的父子关系；
+          原「图像输入」组保留；建完删除「运行参数」页。
+        """
+        parent = self.ui.findChild(QHBoxLayout, "horizontalLayout_21")
+        if parent is None:
+            return
+        box = self.ui.findChild(QWidget, "basic_params_box")
+        if box is None:
+            box = QWidget()
+            box.setObjectName("basic_params_box")
+            vbox = QVBoxLayout(box)
+            vbox.setContentsMargins(0, 0, 0, 0)
+            group = QGroupBox(str(ui_cfg.get("basic_title") or
+                                  getattr(getattr(self, "node", None), "name", None) or "运行参数"))
+            group.setObjectName("basic_params_group")
+            group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+            ref = self.ui.findChild(QGroupBox, "groupBox_2")
+            if ref is not None:
+                try:
+                    group.setFont(ref.font())
+                except Exception:
+                    pass
+            gl = QVBoxLayout(group)
+            gl.setContentsMargins(6, 4, 6, 4)
+            vbox.addWidget(group)
+            # ★ 2026.12.13 用户问题①：基本参数页原本是**横向**（图像输入 | 运行参数）
+            #   ⇒ 改成**上下**（图像输入在上、运行参数在下）。只改本对话框实例的布局方向，
+            #   不动共享 `.ui` 文件。
+            try:
+                parent.setDirection(QBoxLayout.TopToBottom)
+            except Exception:
+                pass
+            parent.addWidget(box)
+            # ★ 2026.12.13 用户问题①：多余空间全交给**末尾弹簧** ⇒ 两组之间不再留大间隙
+            parent.addStretch(1)
+            self._remove_run_tab()
+        group = box.findChild(QGroupBox, "basic_params_group")
+        layout = group.layout() if group is not None else None
         if layout is None:
             return
-        # ★ M2 第 2 次修改：参数搬到基本参数页时，那个组里**原本就有一个弹簧**
-        #   （LineParamsDialog.__init__ 给「ROI区域」布局收尾用的）⇒ 新加的参数行会排到
-        #   弹簧后面、被顶到组框最底下（实测「运算类型」跑到底部、上面一片空白）。
-        #   先把旧弹簧摘掉，本函数末尾会重新补一个。
-        if self._params_to_basic():
-            self._drop_stretches(layout)
-            self._detach_roi_widgets(layout)
-        self._hide_line_rows(layout)
-        self.param_layout = layout
+        if run_specs:
+            self._build_rows_into(layout, run_specs)
 
-        specs = list(getattr(self.spec, "param_specs", None) or [])
-        if not specs:
-            # 这一页没有任何可调参数：给一行灰字提示。
-            # 注意文案要短 + 允许换行：QLabel 的 sizeHint 是按**整行文字**宽度算的，
-            # 长句子会把整个对话框顶宽（用户实测反馈："取反的窗口比别的宽一大截"就是这句长提示造成的）。
-            hint = QLabel("该模块没有可调参数")
-            hint.setStyleSheet("color: #888888;")
-            hint.setWordWrap(True)
-            hint.setToolTip("该模块没有可调参数，只按“基本参数”页里的 ROI / 继承设置处理")
-            layout.addWidget(hint)
-            self._hint_to_bottom(layout)
-            layout.addStretch(1)
+    def _build_result_view(self, layout, ui_cfg):
+        """在「显示结果」页建**只读数值区**（距离/角度/中点/两点坐标）。
+
+        ★ 2026.12.13 用户问题②：**不要单独的 groupBox** —— 直接用一行小标题 + 若干只读行，
+          接在「显示距离与角度」勾选框下方。
+        ★ 用户问题③：数值 = **上次执行的快照**，存在 `node.params["_last_result"]` 里
+          ⇒ 关掉窗口再打开仍然显示；卡尺移动不会改它，只有再次执行才更新。
+        """
+        fields = list(ui_cfg.get("result_fields") or ())
+        if layout is None or not fields or getattr(self, "_result_view_built", False):
             return
+        self._result_view_built = True
+        # ★ 用户 2026.12.13：文案改「测量结果：」；**字号必须与「显示距离与角度：」一致**。
+        #   ★ 不要用 setStyleSheet 设颜色 —— 实测它会把 QLabel 字号打回应用默认（看起来变小）；
+        #     改用调色板设灰。
+        title = QLabel("测量结果：")
+        _pal = title.palette()
+        _pal.setColor(title.foregroundRole(), QColor(85, 85, 85))
+        title.setPalette(_pal)
+        layout.addWidget(title)
+        grid = QVBoxLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(2)
+        labels = {}
+        for field in fields:
+            key = str(field[0])
+            text = str(field[1]) if len(field) > 1 else key
+            row = QHBoxLayout()
+            row.addWidget(QLabel("{0}:".format(text)))
+            value = QLabel("未执行")
+            value.setObjectName("result_view_" + key)
+            row.addWidget(value, 1)
+            grid.addLayout(row)
+            labels[key] = value
+        layout.addLayout(grid)
+        self.result_value_labels = labels
+        # 字体统一：以「显示距离与角度：」那行标签为准（整块结果区同字号）
+        ref_font = None
+        for _w in self.ui.findChildren(QLabel):
+            if _w.text().startswith("显示距离与角度"):
+                ref_font = _w.font()
+                break
+        if ref_font is not None:
+            title.setFont(ref_font)
+            for _lbl in labels.values():
+                _lbl.setFont(ref_font)
+        self._apply_result_info((getattr(self.node, "params", None) or {}).get("_last_result") or {})
 
+    def _apply_result_info(self, info):
+        """把一份结果字典填进只读标签（空 ⇒ 全部显示「未执行」）。"""
+        labels = getattr(self, "result_value_labels", None) or {}
+        info = dict(info or {})
+        if not info:
+            for lbl in labels.values():
+                lbl.setText("未执行")
+            return
+        for key, lbl in labels.items():
+            value = info.get(key)
+            if isinstance(value, float):
+                lbl.setText("{0:.2f}".format(value))
+            elif value is None:
+                lbl.setText("—")
+            else:
+                lbl.setText(str(value))
+
+    def update_result_count(self, data):
+        """执行完刷新「测量结果」只读区，并把快照写进 `node.params["_last_result"]`。
+
+        与「直线识别 / 圆识别」同名的回调：引擎每轮执行完会调它（顶部按钮也走这条）。
+        ★ `data` 是**本轮所有节点结果汇总**（不含节点身份）⇒ 先读本节点 `_last_results`；
+          两者都没有（例如只是切图/打开窗口）⇒ **保留上次快照，不清空**。
+        """
+        labels = getattr(self, "result_value_labels", None)
+        if not labels:
+            try:
+                return super(GenericProcessDialog, self).update_result_count(data)
+            except Exception:
+                return
+        info = None
+        own = getattr(self.node, "_last_results", None)
+        if isinstance(own, (list, tuple)):
+            for item in own:
+                if isinstance(item, dict) and not item.get("__error__") and "测量点1X" in item:
+                    info = item
+                    break
+        if info is None and isinstance(data, dict) and "测量点1X" in data:
+            info = data
+        if info is None and isinstance(data, (list, tuple)):
+            for item in data:
+                if isinstance(item, dict) and not item.get("__error__") \
+                        and "测量点1X" in item:
+                    info = item
+                    break
+        if info is None:
+            # 没有"本轮新结果" ⇒ 用上次快照（不跟随、不清空）
+            self._apply_result_info((getattr(self.node, "params", None) or {}).get("_last_result") or {})
+            return
+        if getattr(self, "node", None) is not None:
+            try:
+                self.node.params["_last_result"] = dict(info)
+            except Exception:
+                pass
+        self._apply_result_info(info)
+
+
+    def _unify_editor_heights(self):
+        """把同一窗口里的参数编辑控件**统一高度**（由 sizeHint 派生，不写死像素）。
+
+        ★ 为什么需要（2026.12.12）：显示结果页新增「OK 颜色 / NG 颜色」两个下拉后，
+          QComboBox 的 sizeHint 比 QSpinBox 高 8px ⇒ 相邻行行距 23px / 31px 不一致。
+          统一成最大 sizeHint 后行距一致，且 100% / 125% 都成立。
+        """
+        widgets = [w for w in (getattr(self, "param_controls", None) or {}).values()
+                   if w is not None]
+        heights = []
+        for w in widgets:
+            try:
+                heights.append(int(w.sizeHint().height()))
+            except Exception:
+                continue
+        if not heights:
+            return
+        target = max(heights)
+        for w in widgets:
+            try:
+                w.setMinimumHeight(target)
+                w.setMaximumHeight(target)
+            except Exception:
+                pass
+
+    def _fit_display_scroll(self):
+        """让「显示结果」页的滚动区**不小于内容**（窗口再窄就出竖条，不裁内容）。
+
+        ★ 为什么需要：`QScrollArea` 自己的 sizeHint 只有视口的默认值（实测 98×28），
+          不撑开的话 12 行参数被塞进一个小框里、只能靠滚动条一个个看。
+        ★ 为什么用 `sizeHint()` 而不是写死像素：行高/行宽随字体（100%/125%）变，
+          sizeHint 天然跟字体走（项目 DPI 规矩：尺寸一律 sizeHint / 字体度量派生）。
+        """
+        for scroll, body in list(getattr(self, "_display_scrolls", None) or []):
+            if scroll is None or body is None:
+                continue
+            try:
+                hint = body.sizeHint()
+                if hint.width() > 0:
+                    # ★ 2026.12.13：**只保宽、不保高** —— 否则显示页内容高会把整个
+                    #   参数窗口顶长（用户问题①）；高度交给 Expanding 铺满。
+                    scroll.setMinimumWidth(hint.width() + 2)
+                    scroll.setMinimumHeight(0)
+                    scroll.setMaximumHeight(16777215)
+            except Exception as exc:
+                import sys as _sys
+                _sys.stderr.write("[显示结果页] 计算最小尺寸失败: %r\n" % (exc,))
+
+    def _build_rows_into(self, layout, specs):
+        """把一组 `param_specs` 建成"标签 + 控件"行追加到 layout（运行参数 / 显示结果两页共用）。"""
         for key, label, kind, options in specs:
             widget = self._make_widget(key, kind, options)
             if widget is None:
@@ -267,6 +619,9 @@ class GenericProcessDialog(LineParamsDialog):
             row.addWidget(QLabel("{0}:".format(label)))
             row.addWidget(widget, 1)
             layout.addLayout(row)
+            # ★ 2026.12.12：属于折叠组的行登记起来（折叠时整行隐藏）
+            if key in getattr(self, "_fold_keys", ()):
+                self._fold_rows.append(row)
             # ★ 行联动（目标5-M2）：options["visible_when"] = (依赖的参数键, [允许的值…])
             #   只有"依赖参数"取到这些值时，这一行才显示（选 HSV 就只显示 HSV 那一套阈值）。
             condition = (options or {}).get("visible_when")
@@ -278,9 +633,6 @@ class GenericProcessDialog(LineParamsDialog):
             if enabled:
                 self._enabled_rows.append(
                     (row, enabled[0], [str(value) for value in enabled[1]]))
-        self._bind_linked_rows()
-        self._hint_to_bottom(layout)
-        layout.addStretch(1)
 
     # ------------------------------------------------------------------
     # 行联动（目标5-M2）：按"被依赖参数的当前值"显示 / 隐藏某些行
@@ -365,8 +717,63 @@ class GenericProcessDialog(LineParamsDialog):
             enabled = self._dep_value(controls, dep_key) in allowed
             for index in range(row.count()):
                 self._set_item_enabled(row.itemAt(index), enabled)
+        # ★ 折叠：把折叠组的行整行藏掉（展开时由上面的联动逻辑恢复）
+        self._apply_fold_visibility()
         # 行显隐会改变内容最小宽 ⇒ 同步一次滚动区最小宽（窗口不允许被缩到裁掉控件）
         self._sync_scroll_min_width()
+
+    def _install_fold_button(self, layout, label):
+        """在参数行**最上面**插一个折叠按钮（用户 2026.12.12：参数太多，要能折叠）。
+
+        ★ 只隐藏/显示我们自己建的参数行（不碰 `.ui` 里的控件、不 reparent）⇒ 无崩溃风险。
+        """
+        if not getattr(self, "_fold_keys", None) or layout is None:
+            return
+        btn = QToolButton()
+        btn.setObjectName("param_fold_button")
+        btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        btn.setAutoRaise(True)
+        btn.setChecked(not self._folded)
+        btn.setText(self._fold_text(label))
+        btn.clicked.connect(self._toggle_fold)
+        try:
+            layout.insertWidget(0, btn)
+        except Exception:
+            return
+        self._fold_btn = btn
+        self._fold_label = label
+        self._apply_fold_visibility()
+
+    def _fold_text(self, label=None):
+        text = label or getattr(self, "_fold_label", None) or "参数折叠"
+        return ("▾ " if not self._folded else "▸ ") + text
+
+    def _toggle_fold(self, *_args):
+        self._folded = not bool(getattr(self, "_folded", False))
+        btn = getattr(self, "_fold_btn", None)
+        if btn is not None:
+            try:
+                btn.setChecked(not self._folded)
+                btn.setText(self._fold_text())
+            except Exception:
+                pass
+        # ★ 2026.12.13 用户问题④：必须重跑**联动**（visible_when），否则展开时
+        #   带 visible_when 的行（矩形/直线参数）会一直是"折叠时被隐藏"的状态。
+        self._apply_param_visibility()
+        self._sync_scroll_min_width()
+
+    def _apply_fold_visibility(self):
+        """折叠时把折叠组的行**整行**隐藏；展开时只恢复"没被 visible_when 管"的行。"""
+        rows = list(getattr(self, "_fold_rows", None) or [])
+        if not rows:
+            return
+        linked = set(id(row) for row, _k, _v in (getattr(self, "_linked_rows", None) or []))
+        for row in rows:
+            show = (not getattr(self, "_folded", False))
+            if show and id(row) in linked:
+                continue          # 由行联动决定显隐（上面刚算过）
+            for index in range(row.count()):
+                self._set_item_visible(row.itemAt(index), show)
 
     def _apply_dynamic_defaults(self):
         """

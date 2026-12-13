@@ -29,6 +29,23 @@ except Exception:  # 极端情况下（导入顺序/循环导入）退回老实�
     _eval_input_frame = None
 
 
+def refresh_caliper_overlay(dialog):
+    """参数提交后**强制刷新主画布的卡尺编辑层**（模块级，避免加窗口方法）。
+
+    ★ 2026.12.13 用户问题②：编辑层原来只在"选中节点"时同步一次 ⇒ 在参数窗口把
+      「形状」从矩形改成直线后，画布上还是旧的矩形（还以为没生效）。
+      这里在每次提交参数后重建一次，编辑层就会按 `params["vf_shape"]` 立刻改画。
+    """
+    host = getattr(dialog, "main_window", None)
+    if host is None:
+        return
+    try:
+        from widgets.caliper_edit import sync_caliper_editor
+        sync_caliper_editor(host)
+    except Exception:
+        pass
+
+
 def _node_preview_frame(main_window, node):
     """★ 2b：参数窗口"预览 / ROI 默认宽高 / 框选底图"用的那一张图。
 
@@ -371,6 +388,33 @@ class ROISelectDialog(QDialog):
     def get_roi(self):
         """获取画布上框选的坐标 (x, y, w, h)"""
         return self.view.get_roi()
+
+
+def _ensure_display_labels_visible(dialog):
+    """保证「显示结果」页的只读标签**可见且不会被撑到看不见**（2026.12.13 用户问题④）。
+
+    用户实机报"直线识别 / 圆识别的显示结果页一打开就空白"。做法：给「检测结果」组加一个
+    纵向布局，把已有标签放进去（**同一父控件内**移动，不跨 parent reparent、不碰 `.ui`
+    静态结构），并显式 `setVisible(True)`。
+    """
+    ui = getattr(dialog, "ui", None)
+    if ui is None:
+        return
+    group = ui.findChild(QGroupBox, "groupBox_4")
+    labels = [ui.findChild(QLabel, name) for name in ("label_6", "label_7")]
+    labels = [w for w in labels if w is not None]
+    if group is None or not labels:
+        return
+    for w in labels:
+        w.setVisible(True)
+    if group.layout() is None:
+        lay = QVBoxLayout(group)
+        lay.setContentsMargins(6, 4, 6, 4)
+        row = QHBoxLayout()
+        for w in labels:
+            row.addWidget(w)
+        lay.addLayout(row)
+        lay.addStretch(1)
 
 
 # ===== 主配置窗口类 =====
@@ -1040,6 +1084,11 @@ class LineParamsDialog(QDialog):
             self._sync_scroll_min_width()
         except Exception as exc:
             sys.stderr.write("showEvent._sync_scroll_min_width 失败: %r\n" % (exc,))
+        # ★ 2026.12.13 用户问题④：显示结果页标签显式可见（防"一打开就空白"）
+        try:
+            _ensure_display_labels_visible(self)
+        except Exception as exc:
+            sys.stderr.write("showEvent._ensure_display_labels_visible 失败: %r\n" % (exc,))
 
     def _reserve_hint_height(self):
         """★ 第 8 次修改：一次性把窗口高度**预留**出「提示行两行字」的位置（幂等）。
@@ -1476,6 +1525,7 @@ class LineParamsDialog(QDialog):
     def on_step_click(self):
         """点击'执行'按钮时触发：实现单步执行（只执行当前节点）"""
         self._update_params()  # 先保存当前UI中的参数
+        refresh_caliper_overlay(self)   # ★ 提交后立刻刷新画布上的卡尺（用户问题②）
         self._validate_params()  # ★ 再跑一遍参数校验（批次4 目标4）：纠正 + 把结果显示出来
 
         # 拦截无效的 ROI 区域，即ROI区域全为0时弹出小窗口警告，避免代码出错
@@ -1526,6 +1576,7 @@ class LineParamsDialog(QDialog):
           False = 被拦截（ROI 全 0）或执行失败 ⇒ 窗口保持不关
         """
         self._update_params()  # 先保存当前UI中的参数
+        refresh_caliper_overlay(self)   # ★ 提交后立刻刷新画布上的卡尺（用户问题②）
         self._validate_params()  # ★ 再跑一遍参数校验（批次4 目标4）：纠正 + 把结果显示出来
 
         # 拦截无效的 ROI 区域，即ROI区域全为0时弹出小窗口警告，避免代码出错
@@ -1541,7 +1592,9 @@ class LineParamsDialog(QDialog):
             if not video_ready:
                 # 静态图（或"图片源"兜底）：统一走主窗口的连续执行入口
                 # （它会跑完整个流程图、显示结果、写结果缓存、刷新日志表格）
-                if main_window.run_flow_continuous():
+                # ★ 2026.12.13 用户问题②：窗口里的「连续执行」必须**跑到本节点**，
+                #   否则选中别的节点时这条链根本不会被执行（用户实测"点了没生效"）。
+                if main_window.run_flow_continuous(self.node):
                     # 更新检查到的直线的数量
                     self.update_result_count(main_window.last_detected_data)
                     return True
@@ -2125,11 +2178,25 @@ class LineParamsDialog(QDialog):
           · 沿用原「图像源：」那一行的样式（左标签 + 右下拉，2:8）；
           · 第 k 行（k≥2）是新增的同款一行，属性名 `input_label_k` / `input_source_k`；
           · 「交换」按钮**只在 2 路时**出现（3 路及以上由连线顺序决定）。
+        ★ 批次7 目标3-M1 修复（用户 2026.12.12 报「点点测量基本参数页错位」）：
+          原来本函数**一进门就按"是不是多输入"早退**（`_multi_input_spec() is None`）⇒ 单输入
+          节点永远走不到 `_pin_multi_input_group_height()` / `_ensure_multi_input_bottom_stretch()`。
+          而「点点测量」原来是单输入 + `ui["roi"]="none"` ⇒ 页面上只剩「图像输入」一个组，
+          该组 `stretch=2` 独吞整页高度（实测组高 550px / sizeHint 68px，行被摊开居中）。
+          ★ 现在分两条路，**都不写节点名**：
+            · 「点点测量」已改成 `max_inputs=2` ⇒ 走下面**原有的**贴顶调用（两行输入）；
+            · 仍为单输入、且 `ui["roi"]="none"` 的节点 ⇒ 在早退**之前**补一次贴顶。
+            ★ 贴顶只对"单输入"这一段提前做：多输入节点后面还要往组里 `addLayout()` 加行，
+              先加弹簧会把新行排到弹簧之后（第 96 套 ㉕ 要求"有且只有一根弹簧"）。
         """
+        layout = self.ui.findChild(QVBoxLayout, "verticalLayout_7")
+        if layout is not None and self._multi_input_spec() is None \
+                and self._roi_cap() == "none":
+            self._pin_multi_input_group_height(layout)
+            self._ensure_multi_input_bottom_stretch(layout)
         if self._multi_input_spec() is None:
             return
         n = self._multi_input_row_count()
-        layout = self.ui.findChild(QVBoxLayout, "verticalLayout_7")
         combo1 = getattr(self, "input_source", None)
         if layout is None or combo1 is None:
             return

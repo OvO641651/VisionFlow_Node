@@ -712,6 +712,8 @@
         <attribute name="title">
          <string>显示结果</string>
         </attribute>
+         <layout class="QVBoxLayout" name="verticalLayout_result">
+          <item>
         <widget class="QGroupBox" name="groupBox_4">
          <property name="geometry">
           <rect>
@@ -755,9 +757,24 @@
            </item>
           </layout>
          </widget>
+         </widget>
+          </item>
+          <item>
+           <widget class="QScrollArea" name="result_scroll">
+            <property name="frameShape">
+             <enum>QFrame::NoFrame</enum>
+            </property>
+            <property name="widgetResizable">
+             <bool>true</bool>
+            </property>
+            <widget class="QWidget" name="result_body">
+             <layout class="QVBoxLayout" name="result_layout"/>
+            </widget>
+           </widget>
+          </item>
+         </layout>
         </widget>
        </widget>
-      </widget>
      </item>
      <item>
       <layout class="QHBoxLayout" name="horizontalLayout_9">

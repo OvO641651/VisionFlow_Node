@@ -53,12 +53,59 @@ def _trace_frame_failure(where, node, exc):
         pass
 
 
+def _persist_result_fields(node, spec, results):
+    """把 `ui["result_fields"]` 声明的字段快照存进 `node.params["_last_result"]`。"""
+    ui = getattr(spec, "ui", None) or {}
+    fields = ui.get("result_fields") or ()
+    if not fields or not isinstance(results, list) or not results:
+        return
+    info = results[0] if isinstance(results[0], dict) else None
+    if not info or info.get("__error__"):
+        return
+    snap = {}
+    for field in fields:
+        key = field[0]
+        if key in info:
+            snap[str(key)] = info[key]
+    if snap:
+        node.params["_last_result"] = snap
+
+
+def _params_signature(params):
+    """参数的稳定签名（只用于"结果是否过期"判断；不含下划线开头的临时键）。"""
+    try:
+        items = sorted((str(k), repr(v)) for k, v in (params or {}).items()
+                       if not str(k).startswith("_"))
+        return hash(tuple(items))
+    except Exception:
+        return None
+
+
 def clear_node_frame_cache(host):
     """清掉逐级求值的缓存 —— 换图 / 执行 / 换页时调用（见 _show_static_image / _execute_static）。"""
     if host is None:
         return
     try:
         host._node_frame_cache = {}
+    except Exception:
+        pass
+
+
+def _sync_caliper_overlay(host):
+    """★ 2026.12.12 复审修正轮：主画布**卡尺编辑叠加层**跟随当前图刷新。
+
+    为什么需要：卡尺手柄的坐标是**原图像素**，换图（尺寸可能不同）后旧手柄必须按新图重新
+    夹紧/重建，否则会停在上一张图的位置上（复审指出"切图/切页/删节点后可能残留旧手柄"）。
+    失败只静默（卡尺叠加属显示层，绝不能让换图流程跟着崩）。
+    """
+    try:
+        from widgets.caliper_edit import sync_caliper_editor
+        sync_caliper_editor(host)
+    except Exception:
+        pass
+    try:
+        from widgets.measure_overlay import sync_measure_overlay
+        sync_measure_overlay(host)
     except Exception:
         pass
 
@@ -264,6 +311,8 @@ class FlowEngineMixin(MainHost):
             # 顺便把"上次检测数据"和日志表格也同步过来，保证和画面对得上
             self.last_detected_data = cached["data"]
             self._update_execution_log(cached["exec_info"] or [])
+            # ★ 复审修正轮：换图后卡尺叠加层按**新图尺寸**重建（坐标会被重新夹紧）
+            _sync_caliper_overlay(self)
             return
 
         # 没有缓存（这张图片还没执行过）：只显示原图
@@ -272,6 +321,8 @@ class FlowEngineMixin(MainHost):
         # 没执行过就没有检测结果，把上一次的数据和日志一并清空
         self.last_detected_data = None
         self._update_execution_log([])
+        # ★ 复审修正轮：换图后卡尺叠加层按**新图尺寸**重建（坐标会被重新夹紧）
+        _sync_caliper_overlay(self)
 
     def _result_cache_key(self, image_key, mode, signature=None):
         """
@@ -286,7 +337,7 @@ class FlowEngineMixin(MainHost):
             signature = _multi_input_signature(self)
         return (image_key, self.flow_page_mgr.page_key(), mode, signature) # type:ignore
 
-    def _execute_static(self, frame, mode, node=None, adopt_frame=True, show=True):
+    def _execute_static(self, frame, mode, node=None, adopt_frame=True, show=True, stop_at=None):
         """
         对一张静态图片执行检测并把结果显示出来。
         只有"单步执行"、"连续执行"两个按钮会调用它。
@@ -319,8 +370,10 @@ class FlowEngineMixin(MainHost):
         if mode == "continuous":
             # 调用连续执行_run_flow_pipeline，接收返回的 data 和日志 exec_info
             # stop_at = 当前选中的节点：连续执行只跑到它为止（用户 2026.10.7 定的语义）
-            work_frame, data, exec_info = self._run_flow_pipeline(
-                work_frame, stop_at=self.selected_node)
+            # ★ 2026.12.13：`stop_at` 显式传入时优先（窗口里的「连续执行」要跑到**本节点**）；
+            #   否则沿用老语义 = 跑到当前选中节点为止。
+            _stop = stop_at if stop_at is not None else self.selected_node
+            work_frame, data, exec_info = self._run_flow_pipeline(work_frame, stop_at=_stop)
         else:
             # 调用单步执行_run_flow_pipeline_step，只执行 node 这一个节点
             # （单步执行现在也会返回一行日志，否则"画面有结果、日志表却是空的"）
@@ -376,6 +429,9 @@ class FlowEngineMixin(MainHost):
         # ★ M2 第 6 轮：**出错不刷画布**（以前会把 in_img=源1的图 刷上去，用户看到"图被换了"）
         if show and not has_error:
             self._display_image(work_frame, display_key or self._display_key_of(frame))
+            # ★ 2026.12.13 用户问题①：执行完必须刷一次覆盖层（卡尺 + 测量连线）。
+            #   之前只在"换图/选中节点"时刷 ⇒ 跑完看到两个点却没有连线。
+            _sync_caliper_overlay(self)
 
         # ★ 相机帧**不进结果缓存**（用户 2026.10.7 定）：相机是无界流，每一帧都是新内容，
         #   缓存既没有"切回来还能看到上次结果"的意义，又会让内存随运行时间线性增长。
@@ -706,7 +762,7 @@ class FlowEngineMixin(MainHost):
         roi_h = max(0, min(roi_h, img_h - roi_y))
         return roi_x, roi_y, roi_w, roi_h, roi_shape, ""
 
-    def _execute_node(self, node, in_img, in_results, in_roi=None, in_images=None):
+    def _execute_node(self, node, in_img, in_results, in_roi=None, in_images=None, in_geo=None):
         """
         执行一个节点（节点契约的执行侧）。
 
@@ -770,6 +826,7 @@ class FlowEngineMixin(MainHost):
         #   · 路数不足（< min_inputs）⇒ 不执行 + 节点红 + 日志说原因（与「参数非法」同一条通道）；
         #   · 为什么放在参数校验之后：非法参数与缺输入是两个原因，不该同时报两行。
         run_multi = getattr(spec, "run_multi", None)
+        wants_geo = bool(getattr(spec, "wants_geo", False))
         if run_multi is not None:
             images = [im for im in (in_images or []) if im is not None]
             min_in = max(1, int(getattr(spec, "min_inputs", 1) or 1))
@@ -784,8 +841,34 @@ class FlowEngineMixin(MainHost):
             if _picks:
                 images = [images[_i] for _i in _picks]
             out_img, results = run_multi(images, node.params)
+        elif wants_geo:
+            # ★ 批次7 目标3-M1：**只对声明了 wants_geo 的算子**传 geo（老算子签名零改动）
+            # ★ M1 修复（2026.12.12）：多输入测量节点（例：点点测量 max_inputs=2）需要
+            #   "每一路各是哪包 geo" ⇒ 传 `geo_by_inputs()`（含 inputs 列表）；
+            #   单输入节点维持 `geo_of_parents()`（合并包，老语义零回归）。
+            if isinstance(in_geo, dict):
+                geo = in_geo
+            elif int(getattr(spec, "max_inputs", 1) or 1) > 1:
+                geo = geo_by_inputs(self, node)
+            else:
+                geo = geo_of_parents(self, node)
+            out_img, results = spec.run(self.detector, in_img,
+                                        (roi_x, roi_y, roi_w, roi_h), node.params, geo=geo)
         else:
             out_img, results = spec.run(self.detector, in_img, (roi_x, roi_y, roi_w, roi_h), node.params)
+        # ★ 目标3-M1：把算子产出的 `__geo__` 收进 node._geo（并从 results 弹出 ⇒ 不进日志/显示）
+        _extract_geo(node, results)
+        # ★ 2026.12.13 用户问题③：记下"这一轮用的参数签名" —— 参数一改，旧结果就不再上屏
+        #   （否则改完线位置、画布上还留着上一轮那根旧线）。
+        try:
+            node._result_params_sig = _params_signature(node.params)
+            node._last_results = results
+            # ★ 2026.12.13 用户问题③：把"显示结果"页要展示的数值**持久化**到 params
+            #   （`_last_result`，下划线前缀 ⇒ 不进签名/不影响算法/不参与过期判断），
+            #   这样关窗重开、甚至重新打开 .vfproj 都还能看到上次执行的结果。
+            _persist_result_fields(node, spec, results)
+        except Exception:
+            pass
         if out_img is None:
             # 万一某个算子忘了返回图像，就当它不改图像，保证下游还有图可用
             out_img = in_img
@@ -845,10 +928,21 @@ class FlowEngineMixin(MainHost):
         display = base_img.copy()
         rois_to_draw = []
 
+        # ★ 2026.12.13 用户问题③：当前**选中**的节点正在被编辑层画实时几何，
+        #   结果层就不要再画它的检测线/区域（否则拖动后原位留一根旧线）。
+        #   用 params **副本**加 `__editing__` 标记，绝不写回 node.params。
+        selected = getattr(self, "selected_node", None)
         for node, results, roi_info, spec in executed:
             if results and spec is not None and spec.draw is not None:
                 # 检测类算子的结果画到显示层
-                spec.draw(display, results, node.params)
+                # ★ 2026.12.13：参数变过（签名不一致）⇒ 这条结果是旧位置，**别再画**。
+                if getattr(node, "_result_params_sig", None) not in (None, _params_signature(node.params)):
+                    continue
+                draw_params = node.params
+                if node is selected:
+                    draw_params = dict(node.params)
+                    draw_params["__editing__"] = True
+                spec.draw(display, results, draw_params)
             if spec is not None and spec.kind == KIND_SOURCE:
                 # 起点节点（图片源）没有"处理区域"，不画它的 ROI 框——
                 # 否则画面上会出现一个跟检测毫无关系、还可能是过时尺寸的框（用户实测反馈过）
@@ -1587,6 +1681,88 @@ def multi_input_sources(host, node):
     cap = max(1, int(getattr(spec, "max_inputs", 1) or 1))
     edges = [e for e in (getattr(host, "flow_edges", None) or []) if e.end_node is node]
     return [e.start_node for e in edges[:cap]]
+
+
+def geo_of_parents(host, node):
+    """★ 批次7 目标3-M1：把 node 的**全部直接上游**已产出的 `geo` 合并成一个包。
+
+    :return: {"points": [...], "lines": [...], "circles": [...]}（按上游顺序 append；
+             上游没有 geo / 还没执行 ⇒ 对应列表为空）
+    为什么只取直接上游：几何语义是"这条数据流上流过来的几何"，隔代由中间节点自己消费/转发，
+    不做隐式的全链扫描（避免"下游莫名其妙捡到远处节点的点"）。
+    """
+    out = {"points": [], "lines": [], "circles": []}
+    try:
+        parents = host._parent_nodes(node) if host is not None else []
+    except Exception:
+        parents = []
+    for parent in parents:
+        geo = getattr(parent, "_geo", None)
+        if not isinstance(geo, dict):
+            continue
+        for key in ("points", "lines", "circles"):
+            items = geo.get(key)
+            if items:
+                out[key].extend(items)
+    return out
+
+
+def geo_by_inputs(host, node):
+    """★ 批次7 目标3-M1 修复：按**输入路数**取每一路上游的 `geo`（多输入测量节点用）。
+
+    与 `geo_of_parents()` 的区别：
+      · `geo_of_parents()` 只给"合并成一份"的包（单输入节点的老语义 ⇒ 零回归）；
+      · 本函数另外给出 `inputs` 列表 —— 第 k 路 = 第 k 个输入（`multi_input_sources()`
+        的连线顺序，并按 `resolve_input_picks()` 重排），供「点点测量」按
+        "输入k 的第 n 个点"取点（用户 2026.12.12："一个点你测量什么东西？"）。
+
+    :return: {"inputs": [bundle, ...], "points": [...], "lines": [...], "circles": [...]}
+             —— 后三项是**合并视图**，与老 `geo_of_parents()` 的语义一致。
+    """
+    def _empty():
+        return {"points": [], "lines": [], "circles": []}
+
+    sources = multi_input_sources(host, node)
+    picks, _pick_err = resolve_input_picks(getattr(node, "params", None), len(sources))
+    if picks:
+        sources = [sources[i] for i in picks]
+    bundles = []
+    for src in sources:
+        geo = getattr(src, "_geo", None)
+        bundle = _empty()
+        if isinstance(geo, dict):
+            for key in ("points", "lines", "circles"):
+                items = geo.get(key)
+                if items:
+                    bundle[key] = list(items)
+        bundles.append(bundle)
+    merged = _empty()
+    for bundle in bundles:
+        for key in ("points", "lines", "circles"):
+            merged[key].extend(bundle[key])
+    merged["inputs"] = bundles
+    return merged
+
+
+def _extract_geo(node, results):
+    """★ 目标3-M1：把算子 results 里的 `__geo__` 取出存到 `node._geo`（并从 results 里删掉）。
+
+    - 存到节点上供下游 `geo_of_parents()` 合并；
+    - **从 results 里弹出**，保证日志 / format_result / 缓存重放都看不到它（不进显示层、不进日志）。
+    """
+    if not isinstance(results, list):
+        return
+    for item in results:
+        if isinstance(item, dict) and "__geo__" in item:
+            try:
+                geo = item.pop("__geo__")
+            except Exception:
+                continue
+            if isinstance(geo, dict):
+                try:
+                    node._geo = geo
+                except Exception:
+                    pass
 
 
 def _resolve_inputs(host, node, parents, out_images, results_of=None):

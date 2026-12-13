@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 from core.ParamRules import clamp_float, read_float, read_int
+from core.draw_guard import display_ok, tuple_items  # ★ M1 修复：显示层安全守卫
 
 
 class CircleDetector:
@@ -77,12 +78,19 @@ def _run_circle(detector, img, roi, params):
 
 
 def _draw_circle(display_img, results, params):
-    """把圆结果画到显示层（红色圆 + 红色圆心，和算法里的画法一致）"""
-    for item in results:
-        if len(item) == 3:
+    """把圆结果画到显示层（红色圆 + 红色圆心，和算法里的画法一致）。
+
+    ★ M1 修复：加安全守卫（None display / None results / 非坐标元素 ⇒ 不画、不抛异常）。
+    """
+    if not display_ok(display_img):
+        return
+    for item in tuple_items(results, 3):
+        try:
             x, y, r = item
             cv2.circle(display_img, (int(x), int(y)), int(r), (0, 0, 255), 2)   # 红色圆
             cv2.circle(display_img, (int(x), int(y)), 2, (0, 0, 255), 3)        # 圆心
+        except Exception:
+            continue
 
 
 def _format_circle(results):

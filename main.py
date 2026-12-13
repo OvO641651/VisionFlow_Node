@@ -776,6 +776,16 @@ class MainWindow(CameraMixin, VideoMixin, GalleryMixin, FlowEngineMixin, ParamSt
             self.flow_edges.remove(edge) # 从数据列表里清空这条线的记录
         self.main_window.graphicsView.flow_scene.removeItem(node_to_delete) # 把这个方块本身从画布上彻底抹去
         self.flow_nodes.remove(node_to_delete) # 从列表中移除节点记录
+        # ★ 2026.12.12 复审修正轮：删的是「顶点查找」这类带卡尺编辑的节点时，
+        #   主画布上的旧卡尺手柄必须立刻消失（否则会留在画布上被当成当前节点参数）。
+        try:
+            from widgets.caliper_edit import clear_caliper_editor, sync_caliper_editor
+            if getattr(self, "selected_node", None) is node_to_delete:
+                self.selected_node = None
+            clear_caliper_editor(self)
+            sync_caliper_editor(self)
+        except Exception:
+            pass
         self.flow_page_mgr.mark_dirty()  # 删了东西，这一页就算"有改动"
         self.update_all_edges() # 刷新画面
         # ★ 批次6 目标1-M1：删节点只会让内容变小（画面不会跳），顺手兜底重算一次画布矩形
@@ -1006,6 +1016,13 @@ class MainWindow(CameraMixin, VideoMixin, GalleryMixin, FlowEngineMixin, ParamSt
             self.current_node_label.setText("未选中节点")
         # ★ 批次6 目标3-M2：帮助页跟着选中节点走（逻辑在 widgets\help_panel.py）
         refresh_help(self)
+        # ★ 批次7 目标3-M1 修复第 2 阶段：主画布卡尺编辑模式跟着选中节点走
+        #   （逻辑全在 widgets\caliper_edit.py 的模块级函数里，这里只接线；异常不影响选中）
+        try:
+            from widgets.caliper_edit import sync_caliper_editor
+            sync_caliper_editor(self)
+        except Exception:
+            pass
 
     def run_flow_step(self, target_node):
         """
@@ -1024,9 +1041,13 @@ class MainWindow(CameraMixin, VideoMixin, GalleryMixin, FlowEngineMixin, ParamSt
         self._execute_static(frame, "step", target_node, adopt_frame=not from_source)
         return True
 
-    def run_flow_continuous(self):
+    def run_flow_continuous(self, node=None):
         """
         UI 的"连续执行"统一入口：主界面的"连续执行"按钮、参数窗口的"连续执行"都调它。
+
+        :param node: ★ 2026.12.13（用户问题②）：参数窗口进来的调用传**它自己的节点**，
+                     表示"这一轮至少跑到我为止"；主界面按钮不传 ⇒ 沿用老语义
+                     （跑到当前选中节点为止）。
         :return: True = 真的执行了；False = 没有可用的图（已经弹过提示）
         """
         # 相机源（M4）：同上（连续执行这一轮也可能只有相机这一个来源）
@@ -1037,7 +1058,7 @@ class MainWindow(CameraMixin, VideoMixin, GalleryMixin, FlowEngineMixin, ParamSt
             QMessageBox.warning(self.main_window, "提示", reason)
             return False
         # 跑完整个流程图；计算、显示、刷新日志表格都在 _execute_static 里完成
-        self._execute_static(frame, "continuous", adopt_frame=not from_source)
+        self._execute_static(frame, "continuous", adopt_frame=not from_source, stop_at=node)
         return True
 
     def on_step_execute(self):
@@ -1157,6 +1178,12 @@ class MainWindow(CameraMixin, VideoMixin, GalleryMixin, FlowEngineMixin, ParamSt
         #   用户实测口径："在一个页面画好流程图 → 切到另一页画 → 回到第一页后撤销按钮失去了作用"。
         #   绑定放在 `_bind_current_flow_page()` 之后（那时"当前页"已经换好了），
         #   顺带把已删页面的栈丢掉。导入 / 新建的页面第一页用到时栈是空的 = 以导入那一刻为基准。
+        # ★ 2026.12.12 复审修正轮：先强制退出卡尺编辑（旧页面的手柄绝不能留在新页面上）
+        try:
+            from widgets.caliper_edit import clear_caliper_editor
+            clear_caliper_editor(self)
+        except Exception:
+            pass
         self._bind_undo_stack_for_page()
         # 1、离开上一页之前：记下它的选中节点，并把它每个节点的参数存到"当前图片"名下
         if old_page is not None:

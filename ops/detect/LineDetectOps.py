@@ -21,6 +21,7 @@ import cv2
 import numpy as np
 
 from core.ParamRules import clamp_int, read_int
+from core.draw_guard import display_ok, tuple_items  # ★ M1 修复：显示层安全守卫
 
 
 class LineDetector:
@@ -101,11 +102,19 @@ def _run_line(detector, img, roi, params):
 
 
 def _draw_line(display_img, results, params):
-    """把直线结果画到显示层（绿色，和算法里的画法一致）"""
-    for item in results:
-        if len(item) == 4:
+    """把直线结果画到显示层（绿色，和算法里的画法一致）。
+
+    ★ M1 修复：加安全守卫 —— display 不可用 / results 为 None / 元素不是坐标元组
+      （含错误结果 dict）⇒ 一律什么都不画，绝不抛异常（用户实测过 draw 崩）。
+    """
+    if not display_ok(display_img):
+        return
+    for item in tuple_items(results, 4):
+        try:
             x1, y1, x2, y2 = item
             cv2.line(display_img, (int(x1), int(y1)), (int(x2), int(y2)), (0, 255, 0), 2)
+        except Exception:
+            continue
 
 
 def _format_line(results):
