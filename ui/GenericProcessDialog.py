@@ -722,7 +722,9 @@ class GenericProcessDialog(LineParamsDialog):
 
         为什么必须 `setVisible(False)` 而不是"清空文字"：隐藏才会退出布局计算；
         只清空文字的话那一行还占着位置、标签还挂在那里（项目里踩过这个坑）。
+        ★ 2026.12.15：显隐切换会改内容最小宽/高 ⇒ 记录并恢复窗口尺寸，避免切换模式时窗口跳动。
         """
+        _old_size = self.size() if self.isVisible() else None
         controls = getattr(self, "param_controls", None) or {}
         for row, dep_key, allowed in getattr(self, "_linked_rows", None) or []:
             if self.param_controls.get(dep_key) is None:
@@ -740,6 +742,8 @@ class GenericProcessDialog(LineParamsDialog):
         self._apply_fold_visibility()
         # 行显隐会改变内容最小宽 ⇒ 同步一次滚动区最小宽（窗口不允许被缩到裁掉控件）
         self._sync_scroll_min_width()
+        if _old_size is not None:
+            self.resize(_old_size)      # ★ 2026.12.15：切换联动项时窗口尺寸保持不变
 
     def _install_fold_button(self, layout, label):
         """在参数行**最上面**插一个折叠按钮（用户 2026.12.12：参数太多，要能折叠）。

@@ -29,6 +29,8 @@ PC_CIRCLE_COLOR = QColor(120, 200, 255) # 点圆测量：圆
 PC_LINE_COLOR = QColor(255, 180, 0)     # 点圆测量：圆心→点连线
 PC_NEAR_COLOR = QColor(0, 200, 0)       # 点圆测量：最近点
 PC_FAR_COLOR = QColor(255, 0, 255)      # 点圆测量：最远点
+CT_WIDTH_COLOR = QColor(255, 200, 0)    # 卡尺工具：测量宽度辅助线（矢量、非绿）
+CT_WIDTH_PX = 1.6                        # 卡尺工具：宽度辅助线线宽（屏幕像素）
 PIXEL_OFFSET = 0.5          # ★ 坐标口径：算法"像素中心=整数"、画布"左上角=整数" ⇒ 绘制 +0.5
 
 
@@ -65,7 +67,9 @@ def node_result_info(host, node):
               and "垂足点X" not in info and "测量点1X" not in info)
     # ★ 2026.12.14 M3：点圆测量（中心距离）；圆查找结果已改画在**结果层**（图像层），不走这里
     has_pc = ("中心距离" in info and "测量点X" in info and "圆心X" in info and "圆半径" in info)
-    return info if (has_pp or has_pl or has_lf or has_pc) else None
+    # ★ 2026.12.15 M4：卡尺工具的宽度辅助线（矢量；边线仍画在结果层/图像层）
+    has_ct = ("结果列表" in info and "边线数" in info and "边缘0位置" in info)
+    return info if (has_pp or has_pl or has_lf or has_pc or has_ct) else None
 
 
 class MeasureOverlay(object):
@@ -259,6 +263,28 @@ class MeasureOverlay(object):
         except Exception:
             pass
 
+    def _rebuild_caliper_tool(self, info):
+        """卡尺工具：每对的测量宽度辅助线（矢量、黄色，cosmetic；+0.5 口径）。"""
+        scene = self.view.scene() if self.view is not None else None
+        if scene is None:
+            return
+        for r in (info.get("结果列表") or []):
+            try:
+                x0, y0 = float(r["边缘0点X"]), float(r["边缘0点Y"])
+                if "边缘1点X" not in r:
+                    continue
+                x1, y1 = float(r["边缘1点X"]), float(r["边缘1点Y"])
+            except Exception:
+                continue
+            pen = QPen(CT_WIDTH_COLOR)
+            pen.setCosmetic(True)
+            pen.setWidthF(CT_WIDTH_PX)
+            item = QGraphicsLineItem(QLineF(_pf(x0, y0), _pf(x1, y1)))
+            item.setPen(pen)
+            item.setZValue(Z + 1)
+            scene.addItem(item)
+            self._items.append(item)
+
     def rebuild(self):
         scene = self.view.scene() if self.view is not None else None
         if scene is None:
@@ -266,6 +292,10 @@ class MeasureOverlay(object):
         info = self._info
         self.clear()
         if not info:
+            return
+        # ★ 2026.12.15 M4：卡尺工具——只画**宽度辅助线**（矢量、黄）；边线在图像层（绿）
+        if "结果列表" in info and "边线数" in info and "边缘0位置" in info:
+            self._rebuild_caliper_tool(info)
             return
         # ★ 2026.12.14 M3：点圆测量（圆查找结果已改画在结果层）
         if ("中心距离" in info and "测量点X" in info and "圆心X" in info and "圆半径" in info):

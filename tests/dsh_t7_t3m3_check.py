@@ -62,7 +62,7 @@ check("① 已注册：kind=detect / wants_geo / ui.roi=none / caliper_edit=circ
       and (spec.ui or {}).get("roi") == "none"
       and (spec.ui or {}).get("caliper_edit") == "circle_find",
       None if spec is None else (spec.kind, spec.wants_geo, (spec.ui or {}).get("roi")))
-check("② 树清单：定位组含 圆查找", ("定位", ("顶点查找", "直线查找", "圆查找")) in node_catalog.GROUPS,
+check("② 树清单：定位组含 圆查找", ("定位", ("顶点查找", "直线查找", "圆查找", "卡尺工具")) in node_catalog.GROUPS,
       node_catalog.GROUPS)
 check("③ 图标键不是通用灰块", icon_keys.icon_key_for("圆查找") != icon_keys.GENERIC,
       icon_keys.icon_key_for("圆查找"))

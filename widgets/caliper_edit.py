@@ -58,6 +58,7 @@ _COLOR_ARROW_OFF = QColor(190, 190, 190)  # 未生效方向（淡灰，帮助理
 _COLOR_CALIPER = QColor(80, 150, 255, 200)   # 圆查找卡尺框：浅蓝（用户 2026.12.14：不太浅也不太深）
 LF_CALIPER_PEN_PX = 2.0      # ★ 直线查找卡尺框线宽（屏幕像素，独立于顶点查找的 PEN_WIDTH_PX）
 LF_ARROW_RATIO = 0.01        # ★ 直线查找箭头尺寸 = min(图宽,图高) × 该比例（随缩放）
+CT_ARROW_RATIO = 0.02       # ★ 卡尺工具箭头 = min(图宽,图高) × 该比例（随缩放）
 
 
 def node_supports_caliper_edit(node):
@@ -177,6 +178,52 @@ def _cf_handles(d):
     return (cx, cy), r_handle, corner
 
 
+def _ct_geom(params, size):
+    """卡尺工具 ROI 几何：复用算法 `_resolve`（单一真源）。"""
+    try:
+        from ops.locate.CaliperToolOps import _resolve as _ct_resolve
+        return _ct_resolve(params or {}, size)
+    except Exception:
+        return {}
+
+
+def _ct_handles(d, scale=1.0):
+    """卡尺工具手柄：center / size / rot（矩形 rot 在框外黄色点，同顶点查找）。"""
+    import math
+    shape = d.get("shape")
+    cx, cy = float(d["cx"]), float(d["cy"])
+    out = [("center", (cx, cy))]
+    if shape == "矩形":
+        a = math.radians(float(d.get("angle") or 0.0))
+        ux, uy = math.cos(a), math.sin(a)
+        vx, vy = -uy, ux
+        w, h = float(d["w"]), float(d["h"])
+        corner = (cx + ux * w / 2.0 + vx * h / 2.0, cy + uy * w / 2.0 + vy * h / 2.0)
+        off = ROTATE_HANDLE_PX / max(float(scale), 1e-6)
+        rot = (cx - vx * (h / 2.0 + off), cy - vy * (h / 2.0 + off))
+        out += [("size", corner), ("rot", rot)]
+    else:
+        r_in, r_out = float(d["r_in"]), float(d["r_out"])
+        start, sweep = float(d.get("start") or 0.0), float(d.get("sweep") or 360.0)
+        mid = math.radians(start + sweep / 2.0)
+        r_mid = (r_in + r_out) / 2.0
+        out += [("size", (cx + r_out * math.cos(mid), cy + r_out * math.sin(mid))),
+                ("inner", (cx + r_in * math.cos(mid), cy + r_in * math.sin(mid))),
+                ("rot", (cx + r_mid * math.cos(math.radians(start)),
+                         cy + r_mid * math.sin(math.radians(start))))]
+    return out
+
+
+def _ct_arc(cx, cy, r, start, sweep, n=48):
+    import math
+    pts = []
+    m = max(2, int(n * max(1.0, abs(sweep)) / 360.0))
+    for i in range(m + 1):
+        ang = math.radians(start + sweep * i / float(m))
+        pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+    return pts
+
+
 def _capability_shape(node):
     """按 `ui.caliper_edit` 声明取编辑层形状：'rect'（顶点查找）/ 'line_find'（直线查找）/ None。"""
     if node is None:
@@ -189,6 +236,8 @@ def _capability_shape(node):
         return "直线查找"
     if value == "circle_find":
         return "圆查找"
+    if value == "caliper":
+        return "卡尺工具"
     return None
 
 
@@ -261,6 +310,8 @@ class CaliperEditor(object):
             return (shape, size, {"line": line})
         if shape == "圆查找":
             return (shape, size, _cf_geom(params, size))
+        if shape == "卡尺工具":
+            return (shape, size, _ct_geom(params, size))
         # 旧版：两条主线（老工程）
         try:
             x1 = float(params.get("vf_cal_x1", -1))
@@ -304,6 +355,9 @@ class CaliperEditor(object):
             return
         if shape == "圆查找":
             self._draw_cf(scene, data, pen_w)
+            return
+        if shape == "卡尺工具":
+            self._draw_ct(scene, data, pen_w)
             return
         if shape == "矩形":
             for (a, b) in rect_segments(data)[0]:
@@ -490,6 +544,24 @@ class CaliperEditor(object):
         r = self._hit_radius()
         kind = None
         before = dict(getattr(self.node, "params", None) or {})
+        if shape == "卡尺工具":
+            import copy as _copy
+            import math
+            for _k, _p in _ct_handles(data, self._scale):
+                if (px - _p[0]) ** 2 + (py - _p[1]) ** 2 <= r * r:
+                    kind = "ct_" + _k
+                    break
+            if kind is None:
+                return False
+            self._grab_mouse()
+            origin = _copy.deepcopy(data)
+            drag = {"kind": kind, "start": (px, py), "size": size, "shape": shape,
+                    "data": _copy.deepcopy(origin), "origin": origin,
+                    "moved": False, "before": before}
+            if kind == "ct_rot":
+                drag["grab_ang"] = math.atan2(py - float(data["cy"]), px - float(data["cx"]))
+            self._drag = drag
+            return True
         if shape == "圆查找":
             import copy as _copy
             cpos, rpos, hpos = _cf_handles(data)
@@ -583,6 +655,8 @@ class CaliperEditor(object):
             self._drag_lf(drag, px, py)
         elif drag["shape"] == "圆查找":
             self._drag_cf(drag, px, py)
+        elif drag["shape"] == "卡尺工具":
+            self._drag_ct(drag, px, py)
         else:
             self._drag_line(drag, px, py)
         drag["moved"] = True
@@ -721,6 +795,127 @@ class CaliperEditor(object):
             d["width"] = max(1.0, 2.0 * abs(tang))
         drag["data"] = d
 
+    def _draw_ct(self, scene, data, pen_w):
+        """卡尺工具编辑层：ROI（矩形/扇环）+ 投影方向箭头 + 手柄（矩形3个；扇环4个：中心/外径/内径/起始角）。"""
+        import math
+        d = data
+        node = self.node
+        params = getattr(node, "params", None) or {}
+        if not bool(params.get("ct_show_caliper", True)):
+            return
+        shape = d.get("shape")
+        cx, cy = float(d["cx"]), float(d["cy"])
+        if shape == "矩形":
+            a = math.radians(float(d.get("angle") or 0.0))
+            ux, uy = math.cos(a), math.sin(a)
+            vx, vy = -uy, ux
+            w, h = float(d["w"]), float(d["h"])
+            pts = []
+            for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                pts.append((cx + ux * sx * w / 2 + vx * sy * h / 2,
+                            cy + uy * sx * w / 2 + vy * sy * h / 2))
+            for i in range(4):
+                self._add_line(scene, pts[i], pts[(i + 1) % 4], QPen(_COLOR_SHAPE, max(1.0, pen_w)))
+            cross = max(5.0, min(w, h) * 0.05)
+            self._add_line(scene, (cx - cross, cy), (cx + cross, cy), QPen(_COLOR_SHAPE, max(1.0, pen_w)))
+            self._add_line(scene, (cx, cy - cross), (cx, cy + cross), QPen(_COLOR_SHAPE, max(1.0, pen_w)))
+            _dd = str(params.get("ct_dir_rect") or "纵向投影")
+            ax = (ux, uy) if _dd == "纵向投影" else (vx, vy)
+            extent = w if _dd == "纵向投影" else h
+        else:
+            r_in, r_out = float(d["r_in"]), float(d["r_out"])
+            start, sweep = float(d.get("start") or 0.0), float(d.get("sweep") or 360.0)
+            for rr in (r_in, r_out):
+                pts = _ct_arc(cx, cy, rr, start, sweep)
+                for i in range(len(pts) - 1):
+                    self._add_line(scene, pts[i], pts[i + 1], QPen(_COLOR_SHAPE, max(1.0, pen_w)))
+            if sweep < 359.9:
+                for ang in (start, start + sweep):
+                    rad = math.radians(ang)
+                    self._add_line(scene, (cx + r_in * math.cos(rad), cy + r_in * math.sin(rad)),
+                                   (cx + r_out * math.cos(rad), cy + r_out * math.sin(rad)),
+                                   QPen(_COLOR_SHAPE, max(1.0, pen_w)))
+            cross = max(5.0, (r_out - r_in) * 0.05)
+            self._add_line(scene, (cx - cross, cy), (cx + cross, cy), QPen(_COLOR_SHAPE, max(1.0, pen_w)))
+            self._add_line(scene, (cx, cy - cross), (cx, cy + cross), QPen(_COLOR_SHAPE, max(1.0, pen_w)))
+            mid = math.radians(start + sweep / 2.0)
+            if str(params.get("ct_dir_fan") or "径向投影") == "径向投影":
+                ax = (math.cos(mid), math.sin(mid))
+                extent = r_out - r_in
+            else:
+                ax = (-math.sin(mid), math.cos(mid))
+                extent = max(20.0, (r_in + r_out) / 2.0 * math.radians(min(90.0, sweep)))
+        _size = _image_size(self.view) or (640, 480)
+        arrow = max(4.0, min(_size[0], _size[1]) * CT_ARROW_RATIO)
+        if shape == "矩形":
+            # 两个箭头：放在**与查找方向平行的两条对边**上、沿边同向（用户 2026.12.15）
+            #   纵向投影（查找 → 右）：上/下边各一个、都向右；
+            #   横向投影（查找 ↓ 下）：左/右边各一个、都向下。
+            _dd2 = str(params.get("ct_dir_rect") or "纵向投影")
+            if _dd2 == "纵向投影":
+                ax = (ux, uy)
+                edge_centers = ((cx - vx * h / 2.0, cy - vy * h / 2.0),
+                                (cx + vx * h / 2.0, cy + vy * h / 2.0))
+            else:
+                ax = (vx, vy)
+                edge_centers = ((cx - ux * w / 2.0, cy - uy * w / 2.0),
+                                (cx + ux * w / 2.0, cy + uy * w / 2.0))
+            for ec in edge_centers:
+                self._add_arrow(scene, ec, ax, _COLOR_ARROW_ON, scale_with_zoom=True, size_scene=arrow)
+        else:
+            # ★ 2026.12.15 用户：箭头与内/外径手柄（中角）错开 180°，每侧一对（内/外弧各一个）
+            _arr_ang = math.radians(start + sweep / 2.0 + 180.0)
+            _arr_rx, _arr_ry = math.cos(_arr_ang), math.sin(_arr_ang)
+            if str(params.get("ct_dir_fan") or "径向投影") == "径向投影":
+                for rr in (r_in, r_out):
+                    tip = (cx + rr * _arr_rx, cy + rr * _arr_ry)
+                    self._add_arrow(scene, tip, (_arr_rx, _arr_ry), _COLOR_ARROW_ON,
+                                    scale_with_zoom=True, size_scene=arrow)
+            else:
+                tang = (-math.sin(_arr_ang), math.cos(_arr_ang))
+                for rr in (r_in, r_out):
+                    tip = (cx + rr * _arr_rx, cy + rr * _arr_ry)
+                    self._add_arrow(scene, tip, tang, _COLOR_ARROW_ON,
+                                    scale_with_zoom=True, size_scene=arrow)
+        for k, p in _ct_handles(d, self._scale):
+            self._add_handle(scene, p[0], p[1],
+                             _COLOR_ROTATE if k in ("center", "rot") else _COLOR_HANDLE)
+
+    def _drag_ct(self, drag, px, py):
+        import math
+        origin = drag.get("origin") or drag["data"]
+        d = dict(origin)
+        kind = drag["kind"]
+        w, h = drag["size"]
+        cx, cy = float(origin["cx"]), float(origin["cy"])
+        if kind == "ct_center":
+            dx = px - drag["start"][0]
+            dy = py - drag["start"][1]
+            d["cx"] = _clamp(cx + dx, 0, w - 1)
+            d["cy"] = _clamp(cy + dy, 0, h - 1)
+        elif origin.get("shape") == "矩形":
+            a = math.radians(float(origin.get("angle") or 0.0))
+            ux, uy = math.cos(a), math.sin(a)
+            vx, vy = -uy, ux
+            if kind == "ct_size":
+                dx, dy = px - cx, py - cy
+                d["w"] = max(4.0, 2.0 * abs(dx * ux + dy * uy))
+                d["h"] = max(4.0, 2.0 * abs(dx * vx + dy * vy))
+            elif kind == "ct_rot":
+                cur = math.atan2(py - cy, px - cx)
+                d["angle"] = float(origin.get("angle") or 0.0) + math.degrees(
+                    cur - float(drag.get("grab_ang") or 0.0))
+        else:
+            if kind == "ct_size":
+                rr = math.hypot(px - cx, py - cy)
+                d["r_out"] = max(float(origin.get("r_in") or 0.0) + 1.0, rr)
+            elif kind == "ct_inner":
+                rr = math.hypot(px - cx, py - cy)
+                d["r_in"] = max(0.0, min(float(origin.get("r_out") or 1.0) - 1.0, rr))
+            elif kind == "ct_rot":
+                d["start"] = math.degrees(math.atan2(py - cy, px - cx))
+        drag["data"] = d
+
     def _draw_lf(self, scene, data, pen_w):
         """直线查找编辑层：基准线（+箭头）+ N 个卡尺框 + **中间一个卡尺的两条对边箭头** + 两端点。
 
@@ -800,6 +995,9 @@ class CaliperEditor(object):
         if drag["shape"] == "圆查找":
             self._draw_cf(scene, drag["data"], pen_w)
             return
+        if drag["shape"] == "卡尺工具":
+            self._draw_ct(scene, drag["data"], pen_w)
+            return
         if drag["shape"] == "矩形":
             rect = drag["data"]
             for (a, b) in rect_segments(rect)[0]:
@@ -851,6 +1049,24 @@ class CaliperEditor(object):
                     "vf_rect_h": max(10, int(round(rect["h"]))),
                     "vf_rect_angle": round(float(rect.get("angle") or 0.0), 1),
                 })
+            elif drag["shape"] == "卡尺工具":
+                d = drag["data"]
+                params.update({
+                    "ct_cx": int(round(float(d.get("cx") or 0))),
+                    "ct_cy": int(round(float(d.get("cy") or 0))),
+                })
+                if d.get("shape") == "矩形":
+                    params.update({
+                        "ct_w": max(4, int(round(float(d.get("w") or 4)))),
+                        "ct_h": max(4, int(round(float(d.get("h") or 4)))),
+                        "ct_angle": round(float(d.get("angle") or 0.0), 2),
+                    })
+                else:
+                    params.update({
+                        "ct_r_in": max(0, int(round(float(d.get("r_in") or 0)))),
+                        "ct_r_out": max(1, int(round(float(d.get("r_out") or 1)))),
+                        "ct_start": round(float(d.get("start") or 0.0), 2),
+                    })
             elif drag["shape"] == "圆查找":
                 d = drag["data"]
                 params.update({

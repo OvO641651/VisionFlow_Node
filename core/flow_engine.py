@@ -108,6 +108,11 @@ def _sync_caliper_overlay(host):
         sync_measure_overlay(host)
     except Exception:
         pass
+    try:
+        from widgets.result_overlay import sync_result_overlay
+        sync_result_overlay(host)
+    except Exception:
+        pass
 
 
 def _evaluated_node_output_frame(host, node, _depth=0):
@@ -454,6 +459,12 @@ class FlowEngineMixin(MainHost):
 
         # 保存数据并同步窗口
         self.last_detected_data = data  # 保存给以后打开的窗口使用
+        try:
+            # ★ 2026.12.15：卡尺工具矢量结果层（绿边线/圆弧/点/ROI）跟随本轮结果重建
+            from widgets.result_overlay import sync_result_overlay
+            sync_result_overlay(self, data)
+        except Exception:
+            pass
         if self.current_dialog and self.current_dialog.isVisible():
             self.current_dialog.update_result_count(data)
 

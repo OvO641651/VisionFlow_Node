@@ -1469,7 +1469,9 @@ class LineParamsDialog(QDialog):
             bar = scroll.verticalScrollBar()
         except Exception as exc:            # 别静默吞（教训：except 吞异常会伪装成"没生效"）
             sys.stderr.write("_sync_scroll_min_width.bar 失败: %r\n" % (exc,))
-        if bar is not None and bar.isVisible():
+        # ★ 2026.12.15：始终预留竖向滚动条宽度 —— 否则「边缘对新增两行→竖条出现」时
+        #   最小宽突然 +14~21px，窗口跟着变宽（用户实测）。
+        if bar is not None:
             need += bar.sizeHint().width()
         scroll.setMinimumWidth(need)
 

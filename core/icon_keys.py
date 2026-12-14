@@ -54,6 +54,7 @@ ICON_KEYS = {
     "直线查找": "linefind",
     "点线测量": "point2line",
     "圆查找": "circlefind",
+    "卡尺工具": "caliper",
     "点圆测量": "point2circle",
     "点点测量": "point2point",
     "警告（测试用）": "warn",

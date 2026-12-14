@@ -244,6 +244,7 @@ from ops.locate.LineFindOps import LINE_FIND_SPECS           # noqa: E402
 from ops.measure.PointLineOps import POINT_LINE_SPECS        # noqa: E402
 # ★ 批次7 目标3-M3：圆查找（定位）+ 点圆测量（测量）
 from ops.locate.CircleFindOps import CIRCLE_FIND_SPECS       # noqa: E402
+from ops.locate.CaliperToolOps import CALIPER_TOOL_SPECS     # noqa: E402
 from ops.measure.PointCircleOps import POINT_CIRCLE_SPECS     # noqa: E402
 
 _register_category(GRAY_SPECS, KIND_PROCESS)         # 处理类：灰度
@@ -289,6 +290,7 @@ _register_category(POINT_TO_POINT_SPECS, KIND_DETECT)  # 点点测量（测量�
 _register_category(LINE_FIND_SPECS, KIND_DETECT)      # 直线查找（定位，M2）
 _register_category(POINT_LINE_SPECS, KIND_DETECT)     # 点线测量（测量，M2）
 _register_category(CIRCLE_FIND_SPECS, KIND_DETECT)    # 圆查找（定位，M3）
+_register_category(CALIPER_TOOL_SPECS, KIND_DETECT)   # 卡尺工具（定位，M4）
 _register_category(POINT_CIRCLE_SPECS, KIND_DETECT)   # 点圆测量（测量，M3）
 
 

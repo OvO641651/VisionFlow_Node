@@ -497,6 +497,11 @@
                   <string>圆查找</string>
                  </property>
                 </item>
+                <item>
+                 <property name="text">
+                  <string>卡尺工具</string>
+                 </property>
+                </item>
                </item>
                <item>
                 <property name="text">
