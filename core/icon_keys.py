@@ -53,6 +53,8 @@ ICON_KEYS = {
     "顶点查找": "vertexfind",
     "直线查找": "linefind",
     "点线测量": "point2line",
+    "圆查找": "circlefind",
+    "点圆测量": "point2circle",
     "点点测量": "point2point",
     "警告（测试用）": "warn",
     # 树上的四个分组（分组本身不画在节点上，但留着供将来用）

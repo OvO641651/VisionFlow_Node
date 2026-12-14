@@ -14,7 +14,8 @@
 """
 from PySide2.QtCore import QLineF, QPointF, QRectF, Qt
 from PySide2.QtGui import QBrush, QColor, QFont, QPen
-from PySide2.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem,
+from PySide2.QtGui import QPainterPath
+from PySide2.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem, QGraphicsPathItem,
                                QGraphicsRectItem, QGraphicsSimpleTextItem, QGraphicsView)
 
 Z = 100.0
@@ -24,6 +25,10 @@ MID_R_PX = 3.5              # 中点半径 ★ 手感参数
 FONT_PT = 9                 # 文字字号（pt）★ 手感参数
 LF_LINE_PX = 2.0            # 直线查找结果线宽（屏幕像素）★ 手感参数
 LF_LINE_COLOR = QColor(0, 200, 0)   # 直线查找结果线：绿色（与深蓝卡尺区分，用户 2026.12.14）
+PC_CIRCLE_COLOR = QColor(120, 200, 255) # 点圆测量：圆
+PC_LINE_COLOR = QColor(255, 180, 0)     # 点圆测量：圆心→点连线
+PC_NEAR_COLOR = QColor(0, 200, 0)       # 点圆测量：最近点
+PC_FAR_COLOR = QColor(255, 0, 255)      # 点圆测量：最远点
 PIXEL_OFFSET = 0.5          # ★ 坐标口径：算法"像素中心=整数"、画布"左上角=整数" ⇒ 绘制 +0.5
 
 
@@ -58,7 +63,9 @@ def node_result_info(host, node):
     # ★ 2026.12.14：直线查找结果（只有直线，没有测量点/垂足）
     has_lf = ("直线起点X" in info and "直线终点X" in info
               and "垂足点X" not in info and "测量点1X" not in info)
-    return info if (has_pp or has_pl or has_lf) else None
+    # ★ 2026.12.14 M3：点圆测量（中心距离）；圆查找结果已改画在**结果层**（图像层），不走这里
+    has_pc = ("中心距离" in info and "测量点X" in info and "圆心X" in info and "圆半径" in info)
+    return info if (has_pp or has_pl or has_lf or has_pc) else None
 
 
 class MeasureOverlay(object):
@@ -165,6 +172,93 @@ class MeasureOverlay(object):
         except Exception:
             pass
 
+    def _rebuild_point_circle(self, info):
+        """点圆测量：圆 + 测量点 + 圆心连线 + 最近点/最远点 + 文字。"""
+        scene = self.view.scene() if self.view is not None else None
+        if scene is None:
+            return
+        try:
+            px, py = float(info["测量点X"]), float(info["测量点Y"])
+            cx, cy = float(info["圆心X"]), float(info["圆心Y"])
+            r = float(info["圆半径"])
+            d = float(info["中心距离"])
+            nd = float(info["最近距离"])
+            fd = float(info["最远距离"])
+            ang = float(info.get("角度") or 0.0)
+        except Exception:
+            return
+        pen = QPen(PC_CIRCLE_COLOR)
+        pen.setCosmetic(True)
+        pen.setWidthF(PEN_WIDTH_PX)
+        circle = QGraphicsEllipseItem(QRectF(float(cx) - r + PIXEL_OFFSET,
+                                             float(cy) - r + PIXEL_OFFSET, 2.0 * r, 2.0 * r))
+        circle.setPen(pen)
+        circle.setZValue(Z)
+        scene.addItem(circle)
+        self._items.append(circle)
+        # 圆心 → 测量点 连线（虚线）
+        lpen = QPen(PC_LINE_COLOR)
+        lpen.setCosmetic(True)
+        lpen.setWidthF(max(1.0, PEN_WIDTH_PX * 0.8))
+        lpen.setStyle(Qt.DashLine)
+        line = QGraphicsLineItem(QLineF(_pf(cx, cy), _pf(px, py)))
+        line.setPen(lpen)
+        line.setZValue(Z)
+        scene.addItem(line)
+        self._items.append(line)
+
+        def _dot(x, y, radius_px, color):
+            item = QGraphicsEllipseItem(QRectF(-radius_px, -radius_px, 2 * radius_px, 2 * radius_px))
+            item.setPen(QPen(color.darker(140), 0))
+            item.setBrush(QBrush(color))
+            item.setPos(_pf(x, y))
+            item.setFlag(QGraphicsItem.ItemIgnoresTransformations, True)
+            item.setZValue(Z + 1)
+            scene.addItem(item)
+            self._items.append(item)
+        _dot(px, py, POINT_R_PX, _C_POINT)
+        _dot(cx, cy, MID_R_PX, _C_MID)
+        # 最近/最远点（由 geometry 里取，退化为按距离估算方向）
+        npt = None
+        fpt = None
+        geo = info.get("__geo__") or {}
+        for pt in (geo.get("points") or []):
+            if pt.get("kind") == "circle_nearest":
+                npt = (float(pt.get("x", 0.0)), float(pt.get("y", 0.0)))
+            elif pt.get("kind") == "circle_farthest":
+                fpt = (float(pt.get("x", 0.0)), float(pt.get("y", 0.0)))
+        if npt:
+            _dot(npt[0], npt[1], max(2.5, POINT_R_PX * 0.6), PC_NEAR_COLOR)
+        if fpt:
+            _dot(fpt[0], fpt[1], max(2.5, POINT_R_PX * 0.6), PC_FAR_COLOR)
+        node = getattr(getattr(self.view, "host_window", None), "selected_node", None)
+        if node is not None and not bool((node.params or {}).get("pc_show_text", True)):
+            return
+        text = "中心 {0:.2f}  最近 {1:.2f}  最远 {2:.2f}  角 {3:.1f}°".format(d, nd, fd, ang)
+        label = QGraphicsSimpleTextItem(text)
+        font = QFont()
+        font.setPointSize(FONT_PT)
+        label.setFont(font)
+        label.setBrush(QBrush(_C_TEXT_FG))
+        label.setZValue(Z + 2)
+        scene.addItem(label)
+        self._items.append(label)
+        try:
+            rect = label.boundingRect()
+            bg = QGraphicsRectItem(QRectF(0, 0, rect.width() + 8, rect.height() + 4))
+            bg.setPen(QPen(QColor(0, 0, 0, 0), 0))
+            bg.setBrush(QBrush(_C_TEXT_BG))
+            bg.setZValue(Z + 1)
+            scene.addItem(bg)
+            self._items.append(bg)
+            pos = QPointF(float(px) + PIXEL_OFFSET, float(py) + PIXEL_OFFSET - rect.height() - 8)
+            label.setPos(pos + QPointF(4, 2))
+            bg.setPos(pos)
+            for it in (label, bg):
+                it.setFlag(QGraphicsItem.ItemIgnoresTransformations, True)
+        except Exception:
+            pass
+
     def rebuild(self):
         scene = self.view.scene() if self.view is not None else None
         if scene is None:
@@ -172,6 +266,10 @@ class MeasureOverlay(object):
         info = self._info
         self.clear()
         if not info:
+            return
+        # ★ 2026.12.14 M3：点圆测量（圆查找结果已改画在结果层）
+        if ("中心距离" in info and "测量点X" in info and "圆心X" in info and "圆半径" in info):
+            self._rebuild_point_circle(info)
             return
         # ★ 2026.12.14：直线查找结果 —— 覆盖层画**矢量直线**（2px、cosmetic，缩放不变粗）
         if ("直线起点X" in info and "直线终点X" in info

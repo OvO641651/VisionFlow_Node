@@ -492,6 +492,11 @@
                   <string>直线查找</string>
                  </property>
                 </item>
+                <item>
+                 <property name="text">
+                  <string>圆查找</string>
+                 </property>
+                </item>
                </item>
                <item>
                 <property name="text">
@@ -505,6 +510,11 @@
                 <item>
                  <property name="text">
                   <string>点线测量</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>点圆测量</string>
                  </property>
                 </item>
                </item>

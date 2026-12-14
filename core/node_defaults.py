@@ -33,12 +33,14 @@ def apply_new_node_defaults(host, node):
         return
     spec = get_spec(getattr(node, "name", ""))
     ui = getattr(spec, "ui", None) or {}
-    if str(ui.get("new_defaults") or "") != "line_find":
+    kind = str(ui.get("new_defaults") or "")
+    prefix = {"line_find": "lf_", "circle_find": "cf_"}.get(kind)
+    if not prefix:
         return
     params = getattr(node, "params", None)
     if params is None:
         return
-    if any(str(k).startswith("lf_") for k in params):
+    if any(str(k).startswith(prefix) for k in params):
         return                       # 老工程 / 已存值：不动
     for entry in (getattr(spec, "param_specs", None) or []):
         try:

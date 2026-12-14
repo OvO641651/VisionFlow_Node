@@ -59,7 +59,7 @@ check("① 已注册：kind=detect / wants_geo=True / max_inputs=2 / ui.roi=none
       and int(getattr(spec, "max_inputs", 1)) == 2 and (spec.ui or {}).get("roi") == "none",
       None if spec is None else (spec.kind, spec.wants_geo, getattr(spec, "max_inputs", None)))
 check("② 树清单：测量组 = 点点测量 + 点线测量",
-      ("测量", ("点点测量", "点线测量")) in node_catalog.GROUPS, node_catalog.GROUPS)
+      ("测量", ("点点测量", "点线测量", "点圆测量")) in node_catalog.GROUPS, node_catalog.GROUPS)
 check("③ 图标键不是通用灰块", icon_keys.icon_key_for("点线测量") != icon_keys.GENERIC,
       icon_keys.icon_key_for("点线测量"))
 check("④ 帮助三段齐全 + 参数行 ≤⑪ 且每行一个「：」",
